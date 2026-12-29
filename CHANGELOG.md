@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1
+
+- The record file in backup folders is now named `backup.json` instead of `yedek.json`. Older backups still work.
+- Text stored in files no longer depends on the interface language.
+
 ## 1.3.0
 
 - Choose which drivers to restore from a backup; each one shows whether you already have it.

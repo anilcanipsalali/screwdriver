@@ -99,7 +99,7 @@ namespace Screwdriver.Services
                 }
                 log.Updates = names.Count;
                 var failed = results.Count(r => r.Status == DeviceStatus.Failed);
-                if (failed > 0) log.Error = L.F($"{failed} aygıta ulaşılamadı");
+                if (failed > 0) log.Error = $"{failed} devices could not be reached";
                 if (names.Count > 0) Notifier.Show(Title(names), Body(names));
             }
             catch (Exception ex) { log.Error = ex.Message; }

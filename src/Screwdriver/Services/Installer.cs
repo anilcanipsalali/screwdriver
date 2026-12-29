@@ -205,7 +205,7 @@ namespace Screwdriver.Services
         }
 
         /// <summary>Yedek klasöründeki paketleri kurar. Windows, aygıtta daha yenisi varsa onu değiştirmez.</summary>
-        /// <param name="selected">Kurulacak paketlerin yedek.json'daki sıraları.</param>
+        /// <param name="selected">Kurulacak paketlerin backup.json'daki sıraları.</param>
         public void Restore(string folder, IReadOnlyList<int> selected, bool createRestorePoint)
         {
             var manifest = BackupService.Load(folder) ?? throw new InvalidOperationException(L.T("Yedek klasörü okunamadı: ") + folder);

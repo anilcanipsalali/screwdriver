@@ -23,7 +23,10 @@ namespace Screwdriver.Services
     /// <summary>Üretici sürücülerini kullanıcının seçtiği klasöre çıkarır. Yönetici izni gerekmez.</summary>
     public static class BackupService
     {
-        private const string ManifestName = "yedek.json";
+        // Oluşturulan dosyaların adı ve içeriği arayüz dilinden bağımsız, İngilizcedir.
+        private const string ManifestName = "backup.json";
+        /// <summary>1.3.1'den önceki yedeklerdeki adı; o yedekler de okunur.</summary>
+        private const string OldManifestName = "yedek.json";
         private const int MaxPath = 259; // pnputil daha uzun yolları "veri geçersiz" diyerek reddeder.
 
         /// <summary>Yedeğe girecek paketler, boyutlarıyla.</summary>
@@ -88,7 +91,7 @@ namespace Screwdriver.Services
                         result.Manifest.SizeBytes += Tools.FolderSize(target);
                         result.Manifest.Packages.Add(new BackupItem
                         {
-                            Folder = Path.GetFileName(target), Inf = p.OriginalName, Name = DisplayName(p),
+                            Folder = Path.GetFileName(target), Inf = p.OriginalName, Name = NeutralName(p),
                             DeviceClass = p.DeviceClass, Provider = p.Provider, Version = p.Version?.ToString() ?? "",
                             Files = BackupVerifier.Describe(target, ct),
                         });
@@ -108,11 +111,11 @@ namespace Screwdriver.Services
         /// <returns>Klasörde bu uygulamanın tamamlanmış yedeği yoksa null.</returns>
         public static BackupManifest? Load(string folder)
         {
-            var manifest = Json.Read<BackupManifest>(Path.Combine(folder, ManifestName));
+            var manifest = Json.Read<BackupManifest>(Path.Combine(folder, ManifestName)) ?? Json.Read<BackupManifest>(Path.Combine(folder, OldManifestName));
             return manifest?.Packages == null || manifest.Packages.Count == 0 ? null : manifest;
         }
 
-        /// <summary>Yedekteki paketin .inf yolu; yedek.json klasörün dışını gösteremez.</summary>
+        /// <summary>Yedekteki paketin .inf yolu; yedek kaydı klasörün dışını gösteremez.</summary>
         public static string InfPath(string folder, BackupItem item)
         {
             if (new[] { item.Folder, item.Inf }.Any(n => n.Trim('.', ' ').Length == 0 || n.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
@@ -132,6 +135,9 @@ namespace Screwdriver.Services
         /// <summary>Anakart modeli; yedeğin bu bilgisayara ait olup olmadığını anlamak için.</summary>
         public static string Board { get; } =
             (Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\BIOS", "BaseBoardProduct", "") as string ?? "").Trim();
+
+        /// <summary>Yedek kaydına yazılan ad; yedek başka dildeki bir uygulamayla da açılabilir.</summary>
+        public static string NeutralName(DriverPackage p) => p.Devices.Count > 1 ? $"{p.Devices[0]} (+{p.Devices.Count - 1})" : DisplayName(p);
 
         public static string DisplayName(DriverPackage p) => p.Devices.Count switch
         {

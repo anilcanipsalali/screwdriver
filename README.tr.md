@@ -20,7 +20,7 @@ Yedek ve temizlik sekmesi, üretici sürücülerini seçilen klasöre `pnputil /
 
 Geri yükleme yönetici izni ister ve aygıtta daha yeni bir sürücü varsa onu değiştirmez. Yedek klasörü seçilince içindekiler listelenir; yalnızca istenen paketler yüklenebilir.
 
-Yedeği doğrula, dosyaların SHA-256 özetini `yedek.json` ile, imza dosyalarını Windows'un kendi denetimiyle karşılaştırır. 1.3.0'dan önceki yedeklerde özet bulunmadığı için yalnızca boyutlara ve imzalara bakılır.
+Yedeği doğrula, dosyaların SHA-256 özetini `backup.json` ile, imza dosyalarını Windows'un kendi denetimiyle karşılaştırır. 1.3.0'dan önceki yedeklerde özet bulunmadığı için yalnızca boyutlara ve imzalara bakılır.
 
 Bir paket ancak mimarisi ve Windows sürümü uyuyorsa, aygıtı kurulu sürücü kadar özel bir kimlikle destekliyorsa, sürümü daha yeni ve tarihi daha eski değilse önerilir.
 
@@ -108,7 +108,7 @@ dotnet build src/Screwdriver -c Release -o dist
 Arayüz açmadan rapor almak için (`--no-wu` Windows Update denetimini atlar):
 
 ```powershell
-.\dist\Screwdriver.exe --report rapor.txt
+.\dist\Screwdriver.exe --report report.txt
 ```
 
 ## Lisans

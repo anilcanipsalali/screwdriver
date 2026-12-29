@@ -10,6 +10,10 @@ namespace Screwdriver.Core
         /// <summary>Yeniden eskiye. Her yeni sürümde buraya ve CHANGELOG.md'ye bir bölüm eklenir; testler unutulanı yakalar.</summary>
         public static IReadOnlyList<(Version Version, IReadOnlyList<string> Items)> All => new (Version, IReadOnlyList<string>)[]
         {
+            (new Version(1, 3, 1), new[]
+            {
+                L.T("Yedek klasöründeki kayıt dosyasının adı artık İngilizce: backup.json. Eski yedekleriniz de okunur."),
+            }),
             (new Version(1, 3, 0), new[]
             {
                 L.T("Yedekten geri yüklerken istediğiniz sürücüleri seçebilirsiniz; her birinin yanında sizde kurulu olup olmadığı yazar."),

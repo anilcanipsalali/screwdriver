@@ -86,7 +86,7 @@ namespace Screwdriver.ViewModels
     {
         public WhatsNewSheet(IReadOnlyList<(Version Version, IReadOnlyList<string> Items)> versions, bool updated)
         {
-            Versions = versions.Select(v => new KeyValuePair<string, IReadOnlyList<string>>("Screwdriver " + v.Version.ToString(2), v.Items)).ToList();
+            Versions = versions.Select(v => new KeyValuePair<string, IReadOnlyList<string>>("Screwdriver " + v.Version.ToString(v.Version.Build == 0 ? 2 : 3), v.Items)).ToList();
             Subtitle = updated ? L.F($"Screwdriver {AppUpdater.Current} sürümüne güncellendi.") : "";
         }
 
@@ -155,7 +155,7 @@ namespace Screwdriver.ViewModels
 
         public string Folder { get; }
         public BackupManifest Manifest { get; }
-        /// <summary>yedek.json sırasıyla; seçim bu sırayla kurucuya gider.</summary>
+        /// <summary>backup.json sırasıyla; seçim bu sırayla kurucuya gider.</summary>
         public IReadOnlyList<RestoreChoice> Choices { get; }
         /// <summary>Ekrandaki sıra: sorunlu paketler önce.</summary>
         public IReadOnlyList<RestoreChoice> Listed => Choices.OrderBy(c => c.Problem.Length > 0 ? 0 : 1).ToList();

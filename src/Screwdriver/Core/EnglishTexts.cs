@@ -88,7 +88,6 @@ namespace Screwdriver.Core
             ["Reklamsız sürücü güncelleyici"] = "Driver updater without the ads",
             ["ayrıntı yok"] = "no details",
             ["{0} (pnputil hatası {1})"] = "{0} (pnputil error {1})",
-            ["{0} aygıta ulaşılamadı"] = "{0} [0:device|devices] could not be reached",
             ["Yeni bir sürücü var"] = "A new driver is available",
             ["{0} yeni sürücü var"] = "{0} new drivers are available",
             [" ve {0} aygıt daha"] = " and {0} more [0:device|devices]",
@@ -394,6 +393,7 @@ namespace Screwdriver.Core
             ["Vazgeç"] = "Cancel",
             ["Yedeği doğrula"] = "Verify backup",
             ["Doğrulandı"] = "Verified",
+            ["Yedek klasöründeki kayıt dosyasının adı artık İngilizce: backup.json. Eski yedekleriniz de okunur."] = "The record file in backup folders now has an English name: backup.json. Older backups still work.",
         };
     }
 }

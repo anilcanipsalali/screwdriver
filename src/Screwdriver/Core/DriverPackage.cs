@@ -27,7 +27,7 @@ namespace Screwdriver.Core
 
         /// <summary>
         /// Yedekteki klasör adı, ör. Net_Intel_oem40. Her ortamda sorunsuz açılsın diye yalnızca İngilizce harf ve rakam içerir,
-        /// yol sınırına takılmasın diye kısa tutulur; ayrıntılar yedek.json'dadır.
+        /// yol sınırına takılmasın diye kısa tutulur; ayrıntılar backup.json'dadır.
         /// </summary>
         public string FolderName => string.Join("_", new[] { DeviceClass, Provider.Split(' ')[0], InfName.Split('.')[0] }
             .Select(part => string.Concat(part.Where(c => c < 128 && char.IsLetterOrDigit(c)).Take(20))).Where(part => part.Length > 0));
@@ -111,7 +111,7 @@ namespace Screwdriver.Core
         public string Version { get; set; } = "";
     }
 
-    /// <summary>Yedek klasöründeki yedek.json. En son yazılır; yoksa yedek yarım kalmış demektir.</summary>
+    /// <summary>Yedek klasöründeki backup.json. En son yazılır; yoksa yedek yarım kalmış demektir.</summary>
     public sealed class BackupManifest
     {
         public string CreatedAt { get; set; } = "";

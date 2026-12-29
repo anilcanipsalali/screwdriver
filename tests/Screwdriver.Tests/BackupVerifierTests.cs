@@ -53,6 +53,19 @@ namespace Screwdriver.Tests
             Assert.Equal(_manifest.Packages[0].Files.Select(f => (f.Path, f.Size, f.Sha256)), copy.Packages[0].Files.Select(f => (f.Path, f.Size, f.Sha256)));
         }
 
+        [Theory]
+        [InlineData("backup.json")]
+        [InlineData("yedek.json")] // 1.3.1'den önce alınan yedekler
+        public void Backups_with_the_old_and_new_record_name_are_opened(string name)
+        {
+            Json.Write(Path.Combine(_folder, name), _manifest);
+            Assert.Equal(2, BackupService.Load(_folder)!.Packages.Count);
+        }
+
+        [Fact]
+        public void Names_written_to_files_do_not_depend_on_the_language() =>
+            Assert.Equal("Ses kartı (+2)", BackupService.NeutralName(new DriverPackage { Devices = new[] { "Ses kartı", "b", "c" } }));
+
         [Fact]
         public void One_changed_byte_is_found_and_other_packages_are_not_blamed()
         {
@@ -157,6 +170,7 @@ namespace Screwdriver.Tests
         public void News_cover_everything_since_the_last_seen_version()
         {
             Assert.Equal(new[] { new Version(1, 3, 0), new Version(1, 2, 0) }, WhatsNew.Since(new Version(1, 1, 0)).Where(v => v.Version <= new Version(1, 3, 0)).Select(v => v.Version));
+            Assert.DoesNotContain(WhatsNew.Since(new Version(1, 3, 0)), v => v.Version <= new Version(1, 3, 0));
             Assert.Single(WhatsNew.Since(null));
             Assert.Empty(WhatsNew.Since(WhatsNew.All[0].Version));
             Assert.DoesNotContain("IsFirstRun", Json.Serialize(new Settings()));
