@@ -91,6 +91,18 @@ namespace Screwdriver.Tests
         }
 
         [Fact]
+        public void Rollback_is_refused_when_windows_reused_the_package_name()
+        {
+            var entries = new[] { new HistoryEntry { DeviceName = "Ağ", NewInf = "oem3.inf", NewVersion = "2.1.5.15" }, new HistoryEntry { DeviceName = "Ağ", NewInf = "oem3.inf", NewVersion = "2.1.5.15", RolledBack = true } };
+            var ours = new DriverPackage { InfName = "OEM3.inf", Version = new Version(2, 1, 5, 15) };
+            Assert.Same(entries[0], Assert.Single(History.FindRollback(entries, ours, new[] { "Ağ" })));
+            Assert.Single(History.FindRollback(entries, ours, Array.Empty<string>())); // aygıt kaybolmuş
+            Assert.Empty(History.FindRollback(entries, ours, new[] { "Klavye" }));
+            Assert.Empty(History.FindRollback(entries, new DriverPackage { InfName = "oem3.inf", Version = new Version(1, 1, 57, 4385) }, new[] { "Ağ" }));
+            Assert.Empty(History.FindRollback(entries, new DriverPackage { InfName = "oem4.inf", Version = new Version(2, 1, 5, 15) }, new[] { "Ağ" }));
+        }
+
+        [Fact]
         public void Problem_row_explains_and_advises()
         {
             ProblemRow Row(int code, DeviceStatus status = DeviceStatus.NotChecked) => new ProblemRow(new DeviceResult

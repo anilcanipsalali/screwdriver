@@ -76,24 +76,30 @@ namespace Screwdriver.Services
         /// <summary>Yeni paketi kaldırır; Windows depodaki önceki sürücüye döner.</summary>
         public void Rollback(string infName)
         {
-            var history = History.Load();
-            var entries = history.Where(h => !h.RolledBack && h.NewInf.Equals(infName, StringComparison.OrdinalIgnoreCase)).ToList();
-            if (!IsThirdParty(infName) || entries.Count == 0)
-                throw new InvalidOperationException("Bu sürücü bu uygulamayla kurulmamış.");
-
             Progress("", 10, "Önceki sürücü hazırlanıyor…");
+            var store = BackupService.GetStoreAsync(CancellationToken.None).GetAwaiter().GetResult().ToDictionary(p => p.InfName, StringComparer.OrdinalIgnoreCase);
+            var before = Snapshot();
+            var users = before.Values.Where(d => d.InfName.Equals(infName, StringComparison.OrdinalIgnoreCase)).ToList();
+            var history = History.Load();
+            var entries = IsThirdParty(infName) && store.TryGetValue(infName, out var package)
+                ? History.FindRollback(history, package, users.Select(d => d.Name).ToList()) : new List<HistoryEntry>();
+            if (entries.Count == 0)
+                throw new InvalidOperationException("Bu sürücü artık kullanılmıyor; yerine başka bir sürüm kurulmuş olabilir. Hiçbir şey değiştirilmedi.");
+
             var backups = entries.Select(e => e.Backup).Where(b => b.Length > 0).Distinct().ToList();
             foreach (var e in entries)
             {
                 // Eski sürücü önce depoya geri konur; olmazsa yeni sürücüye hiç dokunulmaz.
                 if (e.Backup.Length > 0 && Tools.Run("pnputil.exe", $"/add-driver \"{BackupPath(e.Backup)}\\*.inf\"", out _) is 0 or 259) continue;
-                if (e.OldInf.Length > 0 && !File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "INF", e.OldInf)))
+                var available = IsThirdParty(e.OldInf)
+                    ? store.TryGetValue(e.OldInf, out var old) && History.IsVersion(old, e.OldVersion)
+                    : e.OldInf.Length == 0 || File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "INF", e.OldInf));
+                if (!available)
                     throw new InvalidOperationException($"Önceki sürücü ({e.OldInf}) artık Windows'ta yok; geri alınamıyor.");
             }
 
             Progress("", 30, "Önceki sürücüye dönülüyor…");
-            var before = Snapshot();
-            var targets = before.Values.Where(d => d.InfName.Equals(infName, StringComparison.OrdinalIgnoreCase)).Select(d => d.InstanceId).ToList();
+            var targets = users.Select(d => d.InstanceId).ToList();
             var code = Tools.Run("pnputil.exe", $"/delete-driver {infName} /uninstall", out _);
             if (code != 0 && code != 3010) throw new InvalidOperationException(Tools.PnpError(code));
             Tools.Run("pnputil.exe", "/scan-devices", out _);

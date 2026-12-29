@@ -6,6 +6,7 @@ using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
 using System.Web.Script.Serialization;
+using Screwdriver.Core;
 
 namespace Screwdriver.Services
 {
@@ -74,6 +75,18 @@ namespace Screwdriver.Services
         /// <summary>Otomatik yedeği olmayan kayıtların eski sürücüleri; geri dönüş için depoda kalmaları gerekir.</summary>
         public static ICollection<string> NeededInfs(IEnumerable<HistoryEntry> entries) => new HashSet<string>(
             entries.Where(e => !e.RolledBack && e.Backup.Length == 0 && e.OldInf.Length > 0).Select(e => e.OldInf), StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Bu paketle geri alınabilecek kayıtlar. Windows, silinen paketlerin oemN.inf adını başka sürücülere verdiği için
+        /// ada güvenilmez; paketin sürümü ve onu kullanan aygıt da kayıtla uyuşmalıdır.
+        /// </summary>
+        /// <param name="users">Paketi şu an kullanan aygıtların adları; aygıt kaybolduysa boş.</param>
+        public static List<HistoryEntry> FindRollback(IEnumerable<HistoryEntry> entries, DriverPackage package, ICollection<string> users) => entries
+            .Where(e => !e.RolledBack && e.NewInf.Equals(package.InfName, StringComparison.OrdinalIgnoreCase)
+                && IsVersion(package, e.NewVersion) && (users.Count == 0 || users.Contains(e.DeviceName)))
+            .ToList();
+
+        public static bool IsVersion(DriverPackage? package, string version) => package?.Version != null && package.Version == Versions.Parse(version);
 
         public static List<HistoryEntry> Load() => Json.Read<List<HistoryEntry>>(FilePath) ?? new List<HistoryEntry>();
 
