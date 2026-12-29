@@ -81,6 +81,73 @@ namespace Screwdriver.ViewModels
         public string? VendorUrl { get; }
     }
 
+    /// <summary>Windows'un sorun bildirdiği aygıt.</summary>
+    public sealed class ProblemRow
+    {
+        public ProblemRow(DeviceResult r)
+        {
+            var d = r.Device;
+            Name = d.Name;
+            Icon = DeviceClasses.Icon(d.DeviceClass);
+            Text = HealthCheck.Describe(d.ProblemCode);
+            Advice = r.Status == DeviceStatus.UpdateAvailable && r.Update != null
+                ? "Bu aygıt için Güncellemeler sekmesinde bir sürücü var." : HealthCheck.Advise(d.ProblemCode);
+            // Adı bilinmeyen aygıtı üreticinin sitesinde bulmanın tek yolu model kimliğidir.
+            Source = d.HasDriver || d.HardwareIds.Count == 0 ? DeviceClasses.Label(d.DeviceClass) : $"{DeviceClasses.Label(d.DeviceClass)} · {d.HardwareIds[d.HardwareIds.Count > 1 ? 1 : 0]}";
+        }
+
+        public string Name { get; }
+        public string Icon { get; }
+        public string Source { get; }
+        public string Text { get; }
+        public string Advice { get; }
+
+        public static bool Applies(InstalledDevice d) => HealthCheck.IsFault(d.ProblemCode) || HealthCheck.NeedsReboot(d.ProblemCode);
+    }
+
+    /// <summary>NVIDIA'nın sitesinde yayımlanmış yeni ekran kartı sürücüsü; uygulama yalnızca haber verir.</summary>
+    public sealed class NvidiaRow
+    {
+        public NvidiaRow(InstalledDevice gpu, NvidiaRelease release)
+        {
+            Name = gpu.Name;
+            Url = release.Url;
+            Key = KeyOf(release);
+            NewText = release.Version + (DateTime.TryParse(release.Released, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? $"  ·  {d:d MMM yyyy}" : "");
+            OldText = NvidiaSource.DriverNumber(gpu.DriverVersion) ?? "";
+            Source = "Ekran kartı · NVIDIA" + (release.Size.Length > 0 ? " · " + release.Size : "");
+        }
+
+        public string Name { get; }
+        public string Source { get; }
+        public string NewText { get; }
+        public string OldText { get; }
+        public string Url { get; }
+        /// <summary>Yoksayılanlar listesindeki kimliği.</summary>
+        public string Key { get; }
+        public static string KeyOf(NvidiaRelease release) => "nvidia-" + release.Version;
+    }
+
+    /// <summary>Yerini yenisi almış, silinebilecek paket.</summary>
+    public sealed class CleanupRow : Observable
+    {
+        private bool _isSelected = true;
+
+        public CleanupRow(DriverPackage old, DriverPackage newer)
+        {
+            Package = old;
+            Name = BackupService.DisplayName(newer);
+            Detail = $"{old.OriginalName} · {old.Version}  (yenisi {newer.Version})";
+            Size = UpdateRow.SizeText(old.SizeBytes);
+        }
+
+        public DriverPackage Package { get; }
+        public string Name { get; }
+        public string Detail { get; }
+        public string Size { get; }
+        public bool IsSelected { get => _isSelected; set => Set(ref _isSelected, value); }
+    }
+
     public sealed class HistoryRow
     {
         /// <param name="device">Bu sürücüyü şu an kullanan aygıt; taranmadıysa null.</param>

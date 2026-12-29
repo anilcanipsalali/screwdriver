@@ -10,7 +10,7 @@ namespace Screwdriver.Services
         /// <summary>Yedekten geri yüklemede sonucun ait olduğu aygıt ya da paket.</summary>
         public string Name { get; set; } = "";
         public int Percent { get; set; }
-        /// <summary>installed, problem (kuruldu ama aygıt sorun bildiriyor), unchanged veya failed.</summary>
+        /// <summary>installed, problem (kuruldu ama aygıt sorun bildiriyor), unchanged, removed veya failed.</summary>
         public string Outcome { get; set; } = "";
         /// <summary>Kurulumdan sonra aygıtın gerçekten kullandığı sürüm.</summary>
         public string Version { get; set; } = "";

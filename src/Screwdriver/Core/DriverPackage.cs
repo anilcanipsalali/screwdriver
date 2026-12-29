@@ -50,11 +50,32 @@ namespace Screwdriver.Core
         }).ToList();
 
         /// <summary>
+        /// Silinebilecek eski kopyalar: hiçbir aygıtın kullanmadığı ve aynı paketin daha yenisi depoda bulunanlar.
+        /// Tek kopya olan paketler, takılı olmayan aygıtlar için gerekebileceğinden hiç listelenmez.
+        /// </summary>
+        /// <param name="needed">Geçmiş'ten geri dönmek için gereken .inf adları; bunlara dokunulmaz.</param>
+        public static IReadOnlyList<(DriverPackage Old, DriverPackage Newer)> Superseded(IEnumerable<DriverPackage> packages, ICollection<string> needed) => packages
+            .GroupBy(Family)
+            .SelectMany(g =>
+            {
+                var used = g.Where(p => p.Devices.Count > 0).ToList();
+                var newest = (used.Count > 0 ? used : g.ToList()).OrderByDescending(p => p.Date).ThenByDescending(p => p.Version).First();
+                return g.Where(p => p.Devices.Count == 0 && !needed.Contains(p.InfName) && IsOlder(p, newest)).Select(p => (p, newest));
+            })
+            .OrderByDescending(p => p.Item1.SizeBytes).ToList();
+
+        private static bool IsOlder(DriverPackage a, DriverPackage b) =>
+            a.Date != null && b.Date != null && a.Version != null && b.Version != null && (a.Date < b.Date || (a.Date == b.Date && a.Version < b.Version));
+
+        private static (string, string, string) Family(DriverPackage p) =>
+            (p.OriginalName.ToLowerInvariant(), p.Provider.ToLowerInvariant(), p.ExtensionId.ToLowerInvariant());
+
+        /// <summary>
         /// Yedeğe girecekler: kullanılan tüm paketler ve kullanılmayanların (ör. şu an takılı olmayan aygıtlar) en yenisi.
         /// Aynı paketin eski kopyaları ve Windows'la gelen, kullanılmayan Microsoft paketleri alınmaz.
         /// </summary>
         public static IReadOnlyList<DriverPackage> ForBackup(IEnumerable<DriverPackage> packages) => packages
-            .GroupBy(p => (p.OriginalName.ToLowerInvariant(), p.Provider.ToLowerInvariant(), p.ExtensionId.ToLowerInvariant()))
+            .GroupBy(Family)
             .SelectMany(g =>
             {
                 var used = g.Where(p => p.Devices.Count > 0).ToList();

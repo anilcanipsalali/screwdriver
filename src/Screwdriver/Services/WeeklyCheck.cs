@@ -83,7 +83,18 @@ namespace Screwdriver.Services
                 try { await service.ApplyWindowsUpdateAsync(results, CancellationToken.None); }
                 catch (Exception) { /* Katalog sonuçları tek başına da yeterli. */ }
 
-                var names = Pending(results, Settings.Load().IgnoredUpdateIds);
+                var settings = Settings.Load();
+                var names = Pending(results, settings.IgnoredUpdateIds).ToList();
+                if (settings.CheckNvidia && FindNvidia(results) is { } gpu)
+                {
+                    try
+                    {
+                        var release = await NvidiaSource.GetLatestAsync(gpu.Name, CancellationToken.None);
+                        if (release != null && NvidiaSource.IsNewer(release, gpu.DriverVersion) && !settings.IgnoredUpdateIds.Contains("nvidia-" + release.Version))
+                            names.Add($"{gpu.Name} {release.Version}");
+                    }
+                    catch (Exception) { /* NVIDIA'ya ulaşılamaması diğer sonuçları etkilemez. */ }
+                }
                 log.Updates = names.Count;
                 var failed = results.Count(r => r.Status == DeviceStatus.Failed);
                 if (failed > 0) log.Error = $"{failed} aygıta ulaşılamadı";
@@ -93,6 +104,9 @@ namespace Screwdriver.Services
             log.Save();
             return log.Error.Length == 0 ? 0 : 1;
         }
+
+        public static InstalledDevice? FindNvidia(IEnumerable<DeviceResult> results) => results.Select(r => r.Device)
+            .FirstOrDefault(d => d.HasDriver && d.DeviceClass.Equals("Display", StringComparison.OrdinalIgnoreCase) && d.InstanceId.IndexOf("VEN_10DE", StringComparison.OrdinalIgnoreCase) >= 0);
 
         /// <summary>Yoksayılmamış güncellemelerin aygıt adları; aynı paketi kullanan aygıtlar bir kez sayılır.</summary>
         public static IReadOnlyList<string> Pending(IEnumerable<DeviceResult> results, ICollection<string> ignored) => results

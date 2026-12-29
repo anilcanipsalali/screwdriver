@@ -27,14 +27,18 @@ namespace Screwdriver.Services
         private const int MaxPath = 259; // pnputil daha uzun yolları "veri geçersiz" diyerek reddeder.
 
         /// <summary>Yedeğe girecek paketler, boyutlarıyla.</summary>
-        public static async Task<IReadOnlyList<DriverPackage>> GetPackagesAsync(CancellationToken ct)
+        public static async Task<IReadOnlyList<DriverPackage>> GetPackagesAsync(CancellationToken ct) =>
+            DriverPackage.ForBackup(await GetStoreAsync(ct).ConfigureAwait(false));
+
+        /// <summary>Depodaki tüm üretici paketleri, boyutlarıyla.</summary>
+        public static async Task<IReadOnlyList<DriverPackage>> GetStoreAsync(CancellationToken ct)
         {
             var file = Path.Combine(Path.GetTempPath(), "Screwdriver-" + Guid.NewGuid().ToString("N") + ".xml");
             try
             {
                 var (code, _) = await Tools.RunAsync("pnputil.exe", $"/enum-drivers /devices /format xml /output-file \"{file}\"", ct).ConfigureAwait(false);
-                if (code != 0 || !File.Exists(file)) throw new InvalidOperationException("Windows'un bu sürümü sürücü listesini yedekleme için gereken biçimde vermiyor.");
-                var packages = DriverPackage.ForBackup(DriverPackage.Parse(XDocument.Load(file)));
+                if (code != 0 || !File.Exists(file)) throw new InvalidOperationException("Windows'un bu sürümü sürücü listesini gereken biçimde vermiyor.");
+                var packages = DriverPackage.Parse(XDocument.Load(file));
                 foreach (var p in packages) ReadStore(p);
                 return packages;
             }

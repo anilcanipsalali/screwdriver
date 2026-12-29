@@ -1,0 +1,109 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Screwdriver.Core;
+using Screwdriver.Services;
+using Screwdriver.ViewModels;
+using Xunit;
+
+namespace Screwdriver.Tests
+{
+    public class NvidiaAndCleanupTests
+    {
+        private const string Series = "<?xml version=\"1.0\"?><LookupValueSearch><LookupValues>" +
+            "<LookupValue ParentID=\"120\"><Name>GeForce RTX 3070 Ti</Name><Value>965</Value></LookupValue>" +
+            "<LookupValue ParentID=\"120\"><Name>GeForce RTX 3070</Name><Value>933</Value></LookupValue>" +
+            "<LookupValue ParentID=\"123\"><Name>GeForce RTX 3070 Laptop GPU</Name><Value>939</Value></LookupValue></LookupValues></LookupValueSearch>";
+
+        [Theory]
+        [InlineData("NVIDIA GeForce RTX 3070", 120, 933)]
+        [InlineData("NVIDIA GeForce RTX 3070 Laptop GPU", 123, 939)]
+        public void Exact_card_model_is_found(string gpu, int series, int id) => Assert.Equal((series, id), NvidiaSource.FindProduct(Series, gpu));
+
+        [Fact]
+        public void Unknown_card_is_not_guessed() => Assert.Null(NvidiaSource.FindProduct(Series, "NVIDIA GeForce RTX 30"));
+
+        private static string Reply(string version, string url) => "{\"Success\":\"1\",\"IDS\":[{\"downloadInfo\":{\"Version\":\"" + version +
+            "\",\"ReleaseDateTime\":\"Tue Dec 01, 2026\",\"DownloadURLFileSize\":\"1.04 GB\",\"DetailsURL\":\"" + url + "\"}}]}";
+
+        [Fact]
+        public void Release_is_read()
+        {
+            var r = NvidiaSource.ParseRelease(Reply("621.47", "https://www.nvidia.com/en-us/drivers/details/288950/"))!;
+            Assert.Equal(("621.47", "2026-12-01", "1.04 GB", "https://www.nvidia.com/tr-tr/drivers/details/288950/"), (r.Version, r.Released, r.Size, r.Url));
+        }
+
+        [Theory]
+        [InlineData("https://nvidia.com.kotu.example/x")]
+        [InlineData("http://www.nvidia.com/x")]
+        [InlineData("file:///C:/Windows/System32/calc.exe")]
+        public void Only_nvidia_pages_are_opened(string url) => Assert.StartsWith("https://www.nvidia.com/", NvidiaSource.ParseRelease(Reply("1.0", url))!.Url);
+
+        [Theory]
+        [InlineData("{\"Success\":\"0\"}")]
+        [InlineData("{\"IDS\":[]}")]
+        [InlineData("{\"IDS\":[{\"downloadInfo\":{\"Version\":\"yok\"}}]}")]
+        public void Unexpected_reply_gives_no_release(string json) => Assert.Null(NvidiaSource.ParseRelease(json));
+
+        [Theory]
+        [InlineData("32.0.16.2147", "621.47")]
+        [InlineData("32.0.15.6094", "560.94")]
+        [InlineData("31.0.15.0012", "500.12")]
+        public void Windows_version_maps_to_nvidia_number(string windows, string number) => Assert.Equal(number, NvidiaSource.DriverNumber(Version.Parse(windows)));
+
+        [Theory]
+        [InlineData("621.47", false)]
+        [InlineData("620.99", false)]
+        [InlineData("621.48", true)]
+        [InlineData("622.02", true)]
+        public void Only_newer_releases_are_announced(string latest, bool newer) =>
+            Assert.Equal(newer, NvidiaSource.IsNewer(new NvidiaRelease { Version = latest }, new Version(32, 0, 16, 2147)));
+
+        private static DriverPackage Package(string inf, string version, string date, bool used = false, string original = "a.inf") => new DriverPackage
+        {
+            InfName = inf, OriginalName = original, Provider = "Intel", Version = Version.Parse(version), Date = DateTime.Parse(date), Devices = used ? new[] { "Kart" } : Array.Empty<string>(),
+        };
+
+        private static string[] Old(ICollection<string> needed, params DriverPackage[] packages) => DriverPackage.Superseded(packages, needed).Select(p => p.Old.InfName).OrderBy(n => n).ToArray();
+
+        [Fact]
+        public void Only_older_unused_copies_are_removable() => Assert.Equal(new[] { "oem1.inf", "oem2.inf" }, Old(Array.Empty<string>(),
+            Package("oem1.inf", "1.0", "2024-01-01"), Package("oem2.inf", "2.0", "2025-01-01"), Package("oem3.inf", "3.0", "2026-01-01", used: true),
+            Package("oem4.inf", "4.0", "2026-06-01"), Package("oem5.inf", "1.0", "2020-01-01", original: "tek.inf")));
+
+        [Fact]
+        public void Old_copy_still_used_by_a_device_is_kept() => Assert.Empty(Old(Array.Empty<string>(),
+            Package("oem1.inf", "1.0", "2024-01-01", used: true), Package("oem2.inf", "2.0", "2025-01-01", used: true)));
+
+        [Fact]
+        public void Newest_copy_stays_when_no_device_is_plugged_in() => Assert.Equal(new[] { "oem1.inf" }, Old(Array.Empty<string>(),
+            Package("oem1.inf", "1.0", "2024-01-01"), Package("oem2.inf", "2.0", "2025-01-01")));
+
+        [Fact]
+        public void Drivers_needed_for_rollback_are_kept()
+        {
+            var needed = History.NeededInfs(new[]
+            {
+                new HistoryEntry { OldInf = "OEM1.inf" }, new HistoryEntry { OldInf = "oem2.inf", Backup = "yedek" }, new HistoryEntry { OldInf = "oem3.inf", RolledBack = true },
+            });
+            Assert.Equal(new[] { "oem2.inf", "oem3.inf" }, Old(needed, Package("oem1.inf", "1.0", "2024-01-01"), Package("oem2.inf", "1.1", "2024-02-01"),
+                Package("oem3.inf", "1.2", "2024-03-01"), Package("oem4.inf", "3.0", "2026-01-01", used: true)));
+        }
+
+        [Fact]
+        public void Problem_row_explains_and_advises()
+        {
+            ProblemRow Row(int code, DeviceStatus status = DeviceStatus.NotChecked) => new ProblemRow(new DeviceResult
+            {
+                Status = status, Update = status == DeviceStatus.UpdateAvailable ? new DriverUpdate() : null,
+                Device = new InstalledDevice { Name = "Bilinmeyen aygıt", ProblemCode = code, HardwareIds = new[] { @"PCI\VEN_1&DEV_2&SUBSYS_3&REV_4", @"PCI\VEN_1&DEV_2&SUBSYS_3" } },
+            });
+            Assert.Contains("kod 28", Row(28).Text);
+            Assert.EndsWith(@"PCI\VEN_1&DEV_2&SUBSYS_3", Row(28).Source);
+            Assert.Contains("üreticinin sitesinden", Row(28).Advice);
+            Assert.Contains("Güncellemeler sekmesinde bir sürücü var", Row(28, DeviceStatus.UpdateAvailable).Advice);
+            Assert.True(ProblemRow.Applies(new InstalledDevice { ProblemCode = 14 }));
+            Assert.False(ProblemRow.Applies(new InstalledDevice { ProblemCode = 22 }));
+        }
+    }
+}

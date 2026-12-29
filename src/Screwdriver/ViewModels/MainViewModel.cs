@@ -22,6 +22,10 @@ namespace Screwdriver.ViewModels
         private string _status = "Henüz tarama yapılmadı", _progressText = "", _notice = "", _backupSummary = "Sürücüler sayılıyor…";
         private double _progress;
         private ResultReport? _report;
+        private NvidiaRelease? _nvidiaRelease;
+        private NvidiaRow? _nvidia;
+        private string _cleanupSummary = "Eski sürücüler aranıyor…";
+        private bool _isCleanupListOpen;
 
         public MainViewModel(Settings settings)
         {
@@ -40,12 +44,18 @@ namespace Screwdriver.ViewModels
             CloseReportCommand = new Command(_ => Report = null);
             BackupCommand = new Command(_ => _ = PickAndBackupAsync(), () => !IsBusy);
             RestoreCommand = new Command(_ => _ = PickAndRestoreAsync(), () => !IsBusy);
+            IgnoreNvidiaCommand = new Command(_ => { AddIgnored(Nvidia!.Key); ShowNvidia(); }, () => !IsBusy);
+            CleanupCommand = new Command(_ => _ = ConfirmAndCleanAsync(), () => !IsBusy && CleanupRows.Any(c => c.IsSelected));
+            ToggleCleanupListCommand = new Command(_ => { _isCleanupListOpen = !_isCleanupListOpen; Raise(nameof(IsCleanupListOpen)); Raise(nameof(CleanupListText)); });
+            OpenDeviceManagerCommand = new Command(_ => Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "devmgmt.msc")) { UseShellExecute = true })?.Dispose());
             OpenFolderCommand = new Command(path => OpenFolder((string)path!));
             LoadHistory();
         }
 
         public ObservableCollection<UpdateRow> Updates { get; } = new ObservableCollection<UpdateRow>();
         public ObservableCollection<DeviceRow> Devices { get; } = new ObservableCollection<DeviceRow>();
+        public ObservableCollection<ProblemRow> Problems { get; } = new ObservableCollection<ProblemRow>();
+        public ObservableCollection<CleanupRow> CleanupRows { get; } = new ObservableCollection<CleanupRow>();
         public ObservableCollection<HistoryRow> HistoryRows { get; } = new ObservableCollection<HistoryRow>();
 
         public SettingsViewModel Preferences { get; }
@@ -64,6 +74,10 @@ namespace Screwdriver.ViewModels
         public Command BackupCommand { get; }
         public Command RestoreCommand { get; }
         public Command OpenFolderCommand { get; }
+        public Command IgnoreNvidiaCommand { get; }
+        public Command CleanupCommand { get; }
+        public Command ToggleCleanupListCommand { get; }
+        public Command OpenDeviceManagerCommand { get; }
 
         public string Status { get => _status; private set => Set(ref _status, value); }
         public string ProgressText { get => _progressText; private set => Set(ref _progressText, value); }
@@ -78,12 +92,21 @@ namespace Screwdriver.ViewModels
         public bool CanCancel => IsScanning || IsBackingUp;
         public bool IsCheckingWindowsUpdate { get => _isCheckingWindowsUpdate; private set => Set(ref _isCheckingWindowsUpdate, value); }
 
+        /// <summary>NVIDIA'nın sitesindeki yeni sürüm; yoksa null.</summary>
+        public NvidiaRow? Nvidia { get => _nvidia; private set { if (Set(ref _nvidia, value)) UpdatesChanged(); } }
+        public string CleanupSummary { get => _cleanupSummary; private set => Set(ref _cleanupSummary, value); }
+        public bool HasCleanup => CleanupRows.Count > 0;
+        public bool IsCleanupListOpen => _isCleanupListOpen;
+        public string CleanupListText => _isCleanupListOpen ? "Listeyi gizle" : "Listeyi göster";
+        public bool HasProblems => Problems.Count > 0;
+        public string DevicesTab => Problems.Count > 0 ? $"Tüm aygıtlar ({Problems.Count} sorun)" : "Tüm aygıtlar";
+
         /// <summary>Yedeğe girecek paketlerin sayısı ve boyutu.</summary>
         public string BackupSummary { get => _backupSummary; private set => Set(ref _backupSummary, value); }
         public string LastBackupFolder => _settings.LastBackupFolder;
         public bool HasLastBackup => _settings.LastBackupFolder.Length > 0 && Directory.Exists(_settings.LastBackupFolder);
 
-        public string UpdatesTab => Updates.Count > 0 ? $"Güncellemeler ({Updates.Count})" : "Güncellemeler";
+        public string UpdatesTab => Updates.Count + (Nvidia == null ? 0 : 1) is > 0 and var count ? $"Güncellemeler ({count})" : "Güncellemeler";
         public bool HasUpdates => Updates.Count > 0;
         public bool HasHistory => HistoryRows.Count > 0;
         public bool HasIgnored => _settings.IgnoredUpdateIds.Count > 0;
@@ -93,7 +116,7 @@ namespace Screwdriver.ViewModels
             : !_hasScanned ? "Taramaya hazır"
             : _results.Any(r => r.Status == DeviceStatus.Failed) ? "Bazı aygıtlar denetlenemedi"
             : HasHiddenUpdates ? "Gösterilecek güncelleme yok"
-            : _hasInstalled ? "Kurulacak güncelleme kalmadı" : "Yeni sürücü bulunmadı";
+            : _hasInstalled ? "Kurulacak güncelleme kalmadı" : Nvidia != null ? "Başka yeni sürücü yok" : "Yeni sürücü bulunmadı";
         public string EmptyText => IsScanning ? "Sonuçlar tarama bitince burada görünecek."
             : !_hasScanned ? "Takılı aygıtları Microsoft Update Catalog ile karşılaştırmak için Tara'ya basın."
             : _results.Any(r => r.Status == DeviceStatus.Failed) ? "İnternet bağlantınızı kontrol edip yeniden tarayın. Ayrıntılar Tüm aygıtlar sekmesinde."
@@ -143,6 +166,7 @@ namespace Screwdriver.ViewModels
                 ShowResults();
                 LoadHistory();
                 WarnAboutHistory();
+                _ = CheckNvidiaAsync();
             }
             catch (OperationCanceledException) { Status = "Tarama iptal edildi"; return; }
             catch (Exception ex) { Status = "Tarama tamamlanamadı"; Notice = ex.Message; return; }
@@ -190,9 +214,34 @@ namespace Screwdriver.ViewModels
 
         private void ShowDevices()
         {
+            Problems.Clear();
+            foreach (var r in _results.Where(r => ProblemRow.Applies(r.Device)).OrderBy(r => r.Device.Name)) Problems.Add(new ProblemRow(r));
+            Raise(nameof(HasProblems));
+            Raise(nameof(DevicesTab));
+
             Devices.Clear();
             foreach (var r in _results.Where(r => r.Status != DeviceStatus.NotChecked).OrderBy(r => r.Status == DeviceStatus.UpdateAvailable ? 0 : r.Status == DeviceStatus.Failed ? 1 : 2).ThenBy(r => r.Device.Name))
                 Devices.Add(new DeviceRow(r));
+        }
+
+        private async Task CheckNvidiaAsync()
+        {
+            var results = _results;
+            _nvidiaRelease = null;
+            if (_settings.CheckNvidia && WeeklyCheck.FindNvidia(results) is { } gpu)
+            {
+                // Servis belgelenmemiş; ulaşılamaması hata olarak gösterilmez, Tüm aygıtlar'daki NVIDIA bağlantısı durur.
+                try { _nvidiaRelease = await NvidiaSource.GetLatestAsync(gpu.Name, CancellationToken.None); }
+                catch (Exception) { }
+            }
+            if (results == _results) ShowNvidia();
+        }
+
+        private void ShowNvidia()
+        {
+            var gpu = WeeklyCheck.FindNvidia(_results);
+            Nvidia = gpu != null && _nvidiaRelease != null && NvidiaSource.IsNewer(_nvidiaRelease, gpu.DriverVersion)
+                && !_settings.IgnoredUpdateIds.Contains(NvidiaRow.KeyOf(_nvidiaRelease)) ? new NvidiaRow(gpu, _nvidiaRelease) : null;
         }
 
         /// <summary>Aygıtların şu anki sürücülerini okur; ağ kullanmaz.</summary>
@@ -206,6 +255,8 @@ namespace Screwdriver.ViewModels
             ShowDevices();
             LoadHistory();
             UpdatesChanged();
+            ShowNvidia();
+            await LoadBackupSummaryAsync(); // Depodaki paketler de değişti.
         }
 
         private Task InstallAsync()
@@ -318,10 +369,64 @@ namespace Screwdriver.ViewModels
         {
             try
             {
-                var packages = await BackupService.GetPackagesAsync(CancellationToken.None);
+                var store = await Task.Run(() => BackupService.GetStoreAsync(CancellationToken.None));
+                var packages = DriverPackage.ForBackup(store);
                 BackupSummary = $"{packages.Count} sürücü paketi · yaklaşık {UpdateRow.SizeText(packages.Sum(p => p.SizeBytes))}";
+                ShowCleanup(store);
             }
-            catch (Exception ex) { BackupSummary = ex.Message; }
+            catch (Exception ex) { BackupSummary = CleanupSummary = ex.Message; }
+        }
+
+        private void ShowCleanup(IReadOnlyList<DriverPackage> store)
+        {
+            CleanupRows.Clear();
+            foreach (var (old, newer) in DriverPackage.Superseded(store, History.NeededInfs(History.Load())))
+            {
+                var row = new CleanupRow(old, newer);
+                row.PropertyChanged += (_, _) => CleanupChanged();
+                CleanupRows.Add(row);
+            }
+            CleanupChanged();
+        }
+
+        private void CleanupChanged()
+        {
+            var selected = CleanupRows.Where(c => c.IsSelected).ToList();
+            CleanupSummary = CleanupRows.Count == 0 ? "Silinecek eski sürücü yok."
+                : selected.Count == 0 ? $"{CleanupRows.Count} eski paket var, hiçbiri seçili değil"
+                : $"{selected.Count} eski paket · yaklaşık {UpdateRow.SizeText(selected.Sum(c => c.Package.SizeBytes))}";
+            Raise(nameof(HasCleanup));
+            System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+        }
+
+        private async Task ConfirmAndCleanAsync()
+        {
+            var rows = CleanupRows.Where(c => c.IsSelected).ToList();
+            var answer = MessageBox.Show(Application.Current.MainWindow,
+                $"{rows.Count} eski sürücü paketi kalıcı olarak silinecek. Kullanılan sürücülere dokunulmaz, ama silinen sürümlere Aygıt Yöneticisi'nden geri dönülemez.\n\nDevam edilsin mi?",
+                "Eski sürücüleri temizle", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+            if (answer == MessageBoxResult.Yes) await CleanAsync(rows, onMessage => ElevatedWorker.CleanAsync(rows.Select(c => c.Package.InfName), onMessage));
+        }
+
+        private async Task CleanAsync(IReadOnlyList<CleanupRow> rows, Func<Action<WorkerMessage>, Task<bool>> worker)
+        {
+            var byInf = rows.ToDictionary(c => c.Package.InfName, StringComparer.OrdinalIgnoreCase);
+            var items = new List<ResultItem>();
+            long freed = 0;
+            var (accepted, notes) = await RunWorkerAsync(worker, m =>
+            {
+                if (m.Kind != "result" || !byInf.TryGetValue(m.UpdateId, out var row)) return;
+                var removed = m.Outcome == "removed";
+                if (removed) freed += row.Package.SizeBytes;
+                items.Add(new ResultItem(row.Name, removed ? row.Detail : m.Text, removed ? ResultKind.Removed : ResultKind.Failed));
+                byInf.Remove(m.UpdateId);
+            });
+            if (!accepted) return;
+            items.AddRange(byInf.Values.Select(c => new ResultItem(c.Name, "İşlem tamamlanmadan durdu.", ResultKind.Failed)));
+            var report = ResultReport.ForCleanup(items, UpdateRow.SizeText(freed), notes);
+            Report = report;
+            Status = report.Title;
+            await LoadBackupSummaryAsync();
         }
 
         private Task PickAndBackupAsync()
@@ -353,7 +458,7 @@ namespace Screwdriver.ViewModels
                     .Concat(result.Manifest.Packages.Select(p => new ResultItem(p.Name, $"{DeviceClasses.Label(p.DeviceClass)} · {p.Provider} · {p.Version}", ResultKind.BackedUp)));
                 var notes = new List<string>();
                 if (IsOnWindowsDrive(result.Folder)) notes.Add("Bu yedek Windows'un kurulu olduğu diskte. Format atacaksanız önce USB belleğe ya da başka bir diske kopyalayın.");
-                notes.Add("Format sonrasında yedek klasöründeki Screwdriver.exe dosyasını açıp Yedekleme sekmesinden geri yükleyebilirsiniz; internet gerekmez.");
+                notes.Add("Format sonrasında yedek klasöründeki Screwdriver.exe dosyasını açıp Yedek ve temizlik sekmesinden geri yükleyebilirsiniz; internet gerekmez.");
                 var report = ResultReport.ForBackup(items.ToList(), result.Folder, UpdateRow.SizeText(result.Manifest.SizeBytes), notes);
                 Report = report;
                 Status = report.Title;
@@ -480,7 +585,7 @@ namespace Screwdriver.ViewModels
         {
             _settings.IgnoredUpdateIds.Clear();
             _settings.Save();
-            if (_hasScanned) ShowResults(); else UpdatesChanged();
+            if (_hasScanned) { ShowResults(); ShowNvidia(); } else UpdatesChanged();
         }
 
         private void LoadHistory()

@@ -14,7 +14,7 @@ namespace Screwdriver.Services
     /// <summary>Arayüz ile yönetici olarak açılan ikinci süreç arasındaki köprü.</summary>
     public static class ElevatedWorker
     {
-        public const string InstallVerb = "--install", RollbackVerb = "--rollback", RestoreVerb = "--restore";
+        public const string InstallVerb = "--install", RollbackVerb = "--rollback", RestoreVerb = "--restore", CleanVerb = "--clean";
 
         /// <returns>Kullanıcı yönetici iznini reddettiyse false.</returns>
         public static Task<bool> InstallAsync(IEnumerable<string> updateIds, bool restorePoint, Action<WorkerMessage> onMessage) =>
@@ -27,6 +27,10 @@ namespace Screwdriver.Services
         /// <returns>Kullanıcı yönetici iznini reddettiyse false.</returns>
         public static Task<bool> RestoreAsync(string folder, bool restorePoint, Action<WorkerMessage> onMessage) =>
             LaunchAsync(RestoreVerb, $"{Convert.ToBase64String(Encoding.UTF8.GetBytes(folder))} {(restorePoint ? "1" : "0")}", onMessage);
+
+        /// <returns>Kullanıcı yönetici iznini reddettiyse false.</returns>
+        public static Task<bool> CleanAsync(IEnumerable<string> infNames, Action<WorkerMessage> onMessage) =>
+            LaunchAsync(CleanVerb, string.Join(",", infNames), onMessage);
 
         private static async Task<bool> LaunchAsync(string verb, string arguments, Action<WorkerMessage> onMessage)
         {
@@ -82,6 +86,7 @@ namespace Screwdriver.Services
                 var installer = new Installer(Send);
                 var restorePoint = args.Length > 3 && args[3] == "1";
                 if (args[0] == RollbackVerb) installer.Rollback(args[2]);
+                else if (args[0] == CleanVerb) installer.Clean(args[2].Split(','));
                 else if (args[0] == RestoreVerb) installer.Restore(Encoding.UTF8.GetString(Convert.FromBase64String(args[2])), restorePoint);
                 else
                 {

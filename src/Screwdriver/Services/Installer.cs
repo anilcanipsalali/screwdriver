@@ -239,6 +239,27 @@ namespace Screwdriver.Services
             if (reboot) _send(new WorkerMessage { Kind = "progress", Percent = 100, RebootRequired = true });
         }
 
+        /// <summary>Eski sürücü paketlerini siler. Arayüzün listesine güvenilmez; silinebilecekler burada yeniden belirlenir.</summary>
+        public void Clean(IReadOnlyList<string> infNames)
+        {
+            Progress("", 0, "Sürücü deposu okunuyor…");
+            var store = BackupService.GetStoreAsync(CancellationToken.None).GetAwaiter().GetResult();
+            var removable = DriverPackage.Superseded(store, History.NeededInfs(History.Load())).ToDictionary(p => p.Old.InfName, p => p.Old, StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < infNames.Count; i++)
+            {
+                var message = new WorkerMessage { Kind = "result", UpdateId = infNames[i], Name = infNames[i], Outcome = "failed" };
+                if (!IsThirdParty(infNames[i]) || !removable.TryGetValue(infNames[i], out var package)) message.Text = "Bu paket silinebilecekler arasında değil; dokunulmadı.";
+                else
+                {
+                    Progress("", 100 * i / infNames.Count, $"Siliniyor ({i + 1} / {infNames.Count}): {package.OriginalName} {package.Version}");
+                    // /force verilmez: Windows, takılı olmayan bir aygıtın bile kullandığı paketi silmeyi reddeder.
+                    var code = Tools.Run("pnputil.exe", $"/delete-driver {package.InfName}", out _);
+                    if (code == 0) message.Outcome = "removed"; else message.Text = "Silinmedi: " + Tools.PnpError(code);
+                }
+                _send(message);
+            }
+        }
+
         private static IReadOnlyDictionary<string, InstalledDevice> Snapshot() =>
             DeviceScanner.GetDevices().ToDictionary(d => d.InstanceId, StringComparer.OrdinalIgnoreCase);
 

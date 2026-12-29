@@ -34,10 +34,23 @@ namespace Screwdriver.Core
             3 or 19 or 39 or 41 => "Windows sürücüyü yükleyemiyor",
             31 or 32 => "Aygıt düzgün çalışmıyor",
             43 => "Aygıt sorun bildirdiği için Windows onu durdurdu",
+            14 or 38 => "Değişikliğin tamamlanması için yeniden başlatma bekleniyor",
             48 => "Windows bu sürücüyü sorunlu olduğu bilindiği için engelledi",
             52 => "Windows sürücünün imzasını doğrulayamıyor",
             _ => "Windows bu aygıtta sorun bildiriyor",
         } + $" (kod {code}).";
+
+        /// <summary>Kullanıcının deneyebileceği ilk adım.</summary>
+        public static string Advise(int code) => code switch
+        {
+            14 or 38 => "Bilgisayarı yeniden başlatın.",
+            1 or 18 or 28 => "Güncellemeler sekmesinde bu aygıt için sürücü yoksa üreticinin sitesinden kurun.",
+            43 => "Aygıtı çıkarıp takın ya da bilgisayarı kapatıp açın. Sürerse sürücü ya da donanım arızalı olabilir.",
+            48 => "Üreticinin daha yeni bir sürücüsünü kurun.",
+            52 => "Üreticinin imzalı sürücüsünü kurun; Windows'un imza denetimini kapatmayın.",
+            3 or 10 or 12 or 19 or 31 or 32 or 37 or 39 or 41 => "Bilgisayarı yeniden başlatın. Sürerse sürücüyü güncelleyin ya da önceki sürüme dönün.",
+            _ => "Ayrıntılar için Aygıt Yöneticisi'ne bakın.",
+        };
 
         public static bool DriverChanged(InstalledDevice old, InstalledDevice now) =>
             old.DriverVersion != now.DriverVersion || !old.InfName.Equals(now.InfName, StringComparison.OrdinalIgnoreCase);

@@ -63,15 +63,46 @@
 
             <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,14,0,14">
                 <RadioButton x:Name="UpdatesTab" Style="{StaticResource Tab}" IsChecked="True" Content="{Binding UpdatesTab}" />
-                <RadioButton x:Name="DevicesTab" Style="{StaticResource Tab}" Content="Tüm aygıtlar" />
+                <RadioButton x:Name="DevicesTab" Style="{StaticResource Tab}" Content="{Binding DevicesTab}" />
                 <RadioButton x:Name="HistoryTab" Style="{StaticResource Tab}" Content="Geçmiş" />
-                <RadioButton x:Name="BackupTab" Style="{StaticResource Tab}" Content="Yedekleme" />
+                <RadioButton x:Name="BackupTab" Style="{StaticResource Tab}" Content="Yedek ve temizlik" />
                 <RadioButton x:Name="SettingsTab" Style="{StaticResource Tab}" Content="Ayarlar" />
             </StackPanel>
 
             <!-- Güncellemeler -->
             <Grid Grid.Row="4" Visibility="{Binding IsChecked, ElementName=UpdatesTab, Converter={StaticResource Visible}}">
-                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="440">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition />
+                </Grid.RowDefinitions>
+                <Border DataContext="{Binding Nvidia}">
+                    <Border.Style>
+                        <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <DockPanel>
+                        <TextBlock Text="&#xE7F4;" Style="{StaticResource RowIcon}" />
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="İndirme sayfası" ToolTip="NVIDIA'nın sitesinde aç" CommandParameter="{Binding Url}"
+                                    Command="{Binding DataContext.OpenUrlCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                            <Button Style="{StaticResource Link}" Content="Yoksay" ToolTip="Bu sürümü bir daha gösterme"
+                                    Command="{Binding DataContext.IgnoreNvidiaCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                        </StackPanel>
+                        <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" MinWidth="180" Margin="0,0,16,0">
+                            <TextBlock Text="{Binding NewText}" FontWeight="SemiBold" />
+                            <TextBlock Style="{StaticResource Sub}"><Run Text="Kurulu: " /><Run Text="{Binding OldText, Mode=OneWay}" /></TextBlock>
+                        </StackPanel>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="{Binding Name}" Style="{StaticResource Name}" />
+                            <TextBlock Text="{Binding Source}" Style="{StaticResource Sub}" />
+                            <TextBlock Text="NVIDIA'nın sitesinden kurulur" Style="{StaticResource Sub}" Foreground="{DynamicResource Accent}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="440">
                     <StackPanel.Style>
                         <Style TargetType="StackPanel">
                             <Style.Triggers>
@@ -82,7 +113,7 @@
                     <TextBlock Text="{Binding EmptyTitle}" FontSize="18" FontWeight="SemiBold" TextAlignment="Center" />
                     <TextBlock Text="{Binding EmptyText}" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,8,0,0" LineHeight="20" />
                 </StackPanel>
-                <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False">
                     <ItemsControl ItemsSource="{Binding Updates}" IsTabStop="False">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate DataType="{x:Type vm:UpdateRow}">
@@ -146,6 +177,30 @@
             <ScrollViewer Grid.Row="4" VerticalScrollBarVisibility="Auto" Focusable="False"
                           Visibility="{Binding IsChecked, ElementName=DevicesTab, Converter={StaticResource Visible}}">
                 <StackPanel>
+                    <StackPanel Visibility="{Binding HasProblems, Converter={StaticResource Visible}}" Margin="0,0,0,16">
+                        <DockPanel Margin="0,0,8,8">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Link}" Content="Aygıt Yöneticisi'ni aç" Command="{Binding OpenDeviceManagerCommand}" />
+                            <TextBlock Text="Sorunlu aygıtlar" Style="{StaticResource Section}" Margin="0" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <ItemsControl ItemsSource="{Binding Problems}" IsTabStop="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:ProblemRow}">
+                                    <Border Style="{StaticResource Card}">
+                                        <DockPanel>
+                                            <TextBlock Text="{Binding Icon}" Style="{StaticResource RowIcon}" Foreground="{DynamicResource Bad}" />
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Name}" Style="{StaticResource Name}" />
+                                                <TextBox Text="{Binding Source, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" Foreground="{DynamicResource Muted}" FontSize="12" Padding="0" Margin="-2,3,0,0" />
+                                                <TextBlock Text="{Binding Text}" Style="{StaticResource Sub}" Foreground="{DynamicResource Bad}" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding Advice}" Style="{StaticResource Sub}" Foreground="{DynamicResource Text}" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="Diğer aygıtlar" Style="{StaticResource Section}" Margin="0,8,0,0" />
+                    </StackPanel>
                     <TextBlock Style="{StaticResource Sub}" Margin="0,0,8,12" TextWrapping="Wrap"
                                Text="Windows'la birlikte gelen Microsoft sürücüleri ve sanal aygıtlar listelenmez; onları Windows Update güncel tutar." />
                     <ItemsControl ItemsSource="{Binding Devices}" IsTabStop="False">
@@ -274,6 +329,37 @@
                             </StackPanel>
                         </DockPanel>
                     </Border>
+                    <Border Style="{StaticResource Card}" Padding="20,18">
+                        <StackPanel>
+                            <DockPanel>
+                                <TextBlock Text="&#xE74D;" Style="{StaticResource RowIcon}" FontSize="24" Margin="0,0,20,0" />
+                                <Button DockPanel.Dock="Right" Content="Seçilenleri sil" Width="190" Padding="16,9" VerticalAlignment="Center" Command="{Binding CleanupCommand}"
+                                        Visibility="{Binding HasCleanup, Converter={StaticResource Visible}}" />
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                                    <TextBlock Text="Eski sürücüleri temizle" Style="{StaticResource Name}" />
+                                    <TextBlock Style="{StaticResource Sub}" TextWrapping="Wrap" LineHeight="18"
+                                               Text="Windows'ta biriken, yerini yenisi almış sürücü paketlerini siler. Kullanılan sürücülere ve Geçmiş'ten geri dönmek için gerekenlere dokunmaz." />
+                                    <TextBlock Text="{Binding CleanupSummary}" Style="{StaticResource Sub}" Foreground="{DynamicResource Accent}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                                    <Button Style="{StaticResource Link}" Content="{Binding CleanupListText}" HorizontalAlignment="Left" Margin="-8,2,0,0"
+                                            Command="{Binding ToggleCleanupListCommand}" Visibility="{Binding HasCleanup, Converter={StaticResource Visible}}" />
+                                </StackPanel>
+                            </DockPanel>
+                            <ItemsControl ItemsSource="{Binding CleanupRows}" IsTabStop="False" Margin="0,10,0,0" Visibility="{Binding IsCleanupListOpen, Converter={StaticResource Visible}}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:CleanupRow}">
+                                        <DockPanel Margin="0,7">
+                                            <CheckBox IsChecked="{Binding IsSelected}" AutomationProperties.Name="{Binding Detail}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Size}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="16,0,0,0" />
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding Detail}" Style="{StaticResource Sub}" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
                     <TextBlock Style="{StaticResource Sub}" TextWrapping="Wrap" Margin="4,8,12,0" LineHeight="18"
                                Text="Bu uygulamayla bir sürücüyü güncellediğinizde eskisi ayrıca otomatik yedeklenir ve Geçmiş sekmesinden geri dönerken kullanılır. Her aygıt için son iki yedek tutulur." />
                 </StackPanel>
@@ -319,6 +405,14 @@
                                 <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
                                     <TextBlock Text="Açılışta tara" Style="{StaticResource Name}" />
                                     <TextBlock Text="Kapalıyken tarama yalnızca Tara düğmesine basınca başlar." Style="{StaticResource Sub}" TextWrapping="Wrap" LineHeight="18" />
+                                </StackPanel>
+                            </DockPanel>
+                            <Border Style="{StaticResource Rule}" />
+                            <DockPanel>
+                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding CheckNvidia}" AutomationProperties.Name="NVIDIA sürümlerini denetle" />
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                                    <TextBlock Text="NVIDIA sürümlerini denetle" Style="{StaticResource Name}" />
+                                    <TextBlock Text="NVIDIA ekran kartınız varsa en yeni sürümü NVIDIA'ya sorar ve indirme sayfasını gösterir; kendisi kurmaz." Style="{StaticResource Sub}" TextWrapping="Wrap" LineHeight="18" />
                                 </StackPanel>
                             </DockPanel>
                             <Border Style="{StaticResource Rule}" />

@@ -3,7 +3,7 @@ using System.Linq;
 
 namespace Screwdriver.ViewModels
 {
-    public enum ResultKind { Installed, PendingReboot, RolledBack, BackedUp, Unchanged, Problem, Failed }
+    public enum ResultKind { Installed, PendingReboot, RolledBack, BackedUp, Removed, Unchanged, Problem, Failed }
 
     /// <summary>Sonuç ekranındaki tek sürücü.</summary>
     public sealed class ResultItem
@@ -20,7 +20,7 @@ namespace Screwdriver.ViewModels
         public ResultKind Kind { get; }
         /// <summary>Sorun çıkaran sürücünün geçmiş kaydı; varsa satırda geri dönme düğmesi görünür.</summary>
         public HistoryRow? Rollback { get; set; }
-        public bool Succeeded => Kind == ResultKind.Installed || Kind == ResultKind.PendingReboot || Kind == ResultKind.RolledBack || Kind == ResultKind.BackedUp;
+        public bool Succeeded => Kind == ResultKind.Installed || Kind == ResultKind.PendingReboot || Kind == ResultKind.RolledBack || Kind == ResultKind.BackedUp || Kind == ResultKind.Removed;
         public string Tone => Succeeded ? "good" : Kind == ResultKind.Failed || Kind == ResultKind.Problem ? "bad" : "muted";
         public string Icon => ResultReport.IconFor(Tone);
         public string Label => Kind switch
@@ -29,6 +29,7 @@ namespace Screwdriver.ViewModels
             ResultKind.PendingReboot => "Yeniden başlatma bekliyor",
             ResultKind.RolledBack => "Geri alındı",
             ResultKind.BackedUp => "Yedeklendi",
+            ResultKind.Removed => "Silindi",
             ResultKind.Unchanged => "Değişmedi",
             ResultKind.Problem => "Sorun var",
             _ => "Başarısız",
@@ -106,6 +107,14 @@ namespace Screwdriver.ViewModels
             var failed = items.Count - good;
             return new ResultReport($"{good} sürücü yedeklendi" + (failed > 0 ? $", {failed} sürücü yedeklenemedi" : ""), $"{size} · {folder}",
                 failed > 0 ? "warn" : "good", FailedFirst(items), notes, reboot: false) { FolderPath = folder };
+        }
+
+        public static ResultReport ForCleanup(IReadOnlyList<ResultItem> items, string freed, IReadOnlyList<string> notes)
+        {
+            var good = items.Count(i => i.Succeeded);
+            var failed = items.Count - good;
+            var title = good == 0 ? "Eski sürücüler silinemedi" : $"{good} eski sürücü silindi" + (failed > 0 ? $", {failed} tanesi yerinde kaldı" : "");
+            return new ResultReport(title, good > 0 && freed.Length > 0 ? $"{freed} yer açıldı." : "", failed == 0 ? "good" : good > 0 ? "warn" : "bad", FailedFirst(items), notes, reboot: false);
         }
 
         /// <param name="completed">Geri yükleme sonuna kadar çalıştı mı?</param>

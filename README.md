@@ -14,11 +14,19 @@ Windows sürücülerini Microsoft'un kendi kaynaklarından güncelleyen, reklams
 
 ## Yedekleme
 
-Yedekleme sekmesi, üretici sürücülerini seçilen klasöre `pnputil /export-driver` ile çıkarır (yönetici izni gerekmez). Kullanılan tüm paketler ile takılı olmayan aygıtların en yeni paketi alınır; aynı paketin eski kopyaları ve Windows'la gelen Microsoft paketleri alınmaz. Uygulamanın kendisi de yedeğe konur, böylece format sonrasında internet olmadan geri yüklenebilir. Yedek, uygulama olmadan da Aygıt Yöneticisi'nin "Sürücüyü güncelleştir" seçeneğiyle kullanılabilir.
+Yedek ve temizlik sekmesi, üretici sürücülerini seçilen klasöre `pnputil /export-driver` ile çıkarır (yönetici izni gerekmez). Kullanılan tüm paketler ile takılı olmayan aygıtların en yeni paketi alınır; aynı paketin eski kopyaları ve Windows'la gelen Microsoft paketleri alınmaz. Uygulamanın kendisi de yedeğe konur, böylece format sonrasında internet olmadan geri yüklenebilir. Yedek, uygulama olmadan da Aygıt Yöneticisi'nin "Sürücüyü güncelleştir" seçeneğiyle kullanılabilir.
 
 Geri yükleme yönetici izni ister ve aygıtta daha yeni bir sürücü varsa onu değiştirmez.
 
 Bir paket ancak mimarisi ve Windows sürümü uyuyorsa, aygıtı kurulu sürücü kadar özel bir kimlikle destekliyorsa, sürümü daha yeni ve tarihi daha eski değilse önerilir.
+
+## Sorunlu aygıtlar
+
+Windows'un sorun bildirdiği aygıtlar Tüm aygıtlar sekmesinin başında, nedeni ve denenecek ilk adımla birlikte listelenir.
+
+## Eski sürücü temizliği
+
+Yedek ve temizlik sekmesi, hiçbir aygıtın kullanmadığı ve aynı paketin daha yenisi bulunan sürücü paketlerini `pnputil /delete-driver` ile siler (`/force` kullanılmaz). Tek kopya olan paketler ve Geçmiş'ten geri dönmek için gereken, otomatik yedeği olmayan sürücüler listelenmez.
 
 ## Haftalık denetim
 
@@ -34,14 +42,14 @@ Simgenin kaynağı `src/Screwdriver/Assets/logo.svg`; 32 piksel ve altı için `
 
 ## Sınırlar
 
-- NVIDIA, AMD ve Intel ekran kartı sürücüleri kataloğa üretici sitesinden sonra gelir. Tüm aygıtlar sekmesinde üretici sayfasına bağlantı vardır.
+- NVIDIA, AMD ve Intel ekran kartı sürücüleri kataloğa üretici sitesinden sonra gelir. NVIDIA için en yeni Game Ready sürümü ayrıca NVIDIA'nın arama servisinden sorulur ve indirme sayfası gösterilir; bu servis belgelenmemiştir, değişirse denetim sessizce sonuç vermez. Diğerleri için Tüm aygıtlar sekmesinde üretici sayfasına bağlantı vardır.
 - BIOS/donanım yazılımı ve üreticiye özel kurulum programları kapsam dışıdır.
 - Katalogda resmi bir API yoktur; Microsoft sayfa yapısını değiştirirse aygıtlar "Denetlenemedi" görünür ve `Core/CatalogParser.cs` güncellenmelidir.
 - Katalog çok sık aramayı birkaç dakika engeller. Uygulama istekleri aralıklı gönderir ve arama sonuçlarını 6 saat saklar.
 
 ## Gizlilik
 
-Microsoft'a yalnızca donanım model kimlikleri (ör. `PCI\VEN_8086&DEV_15F3`) gönderilir; seri numarası içerebilen aygıt örnek kimlikleri gönderilmez.
+Microsoft'a yalnızca donanım model kimlikleri (ör. `PCI\VEN_8086&DEV_15F3`) gönderilir; seri numarası içerebilen aygıt örnek kimlikleri gönderilmez. NVIDIA denetimi açıksa NVIDIA'ya yalnızca ekran kartı modelinin numarası gider.
 
 ## Derleme
 

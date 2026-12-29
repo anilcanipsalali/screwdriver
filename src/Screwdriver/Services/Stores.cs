@@ -20,6 +20,7 @@ namespace Screwdriver.Services
         /// <summary>Haftalık denetimin günü (0 pazar, 1 pazartesi…) ve saati.</summary>
         public int CheckDay { get; set; } = 1;
         public int CheckHour { get; set; } = 12;
+        public bool CheckNvidia { get; set; } = true;
 
         private static string FilePath => Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Screwdriver", "settings.json");
@@ -69,6 +70,10 @@ namespace Screwdriver.Services
             }
             return before.Where(b => entries.All(e => e.Backup != b)).ToList();
         }
+
+        /// <summary>Otomatik yedeği olmayan kayıtların eski sürücüleri; geri dönüş için depoda kalmaları gerekir.</summary>
+        public static ICollection<string> NeededInfs(IEnumerable<HistoryEntry> entries) => new HashSet<string>(
+            entries.Where(e => !e.RolledBack && e.Backup.Length == 0 && e.OldInf.Length > 0).Select(e => e.OldInf), StringComparer.OrdinalIgnoreCase);
 
         public static List<HistoryEntry> Load() => Json.Read<List<HistoryEntry>>(FilePath) ?? new List<HistoryEntry>();
 

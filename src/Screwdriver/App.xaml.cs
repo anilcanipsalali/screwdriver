@@ -20,7 +20,7 @@ namespace Screwdriver
             Migration.MoveUserData();
             var verb = e.Args.FirstOrDefault();
 
-            if (verb == ElevatedWorker.InstallVerb || verb == ElevatedWorker.RollbackVerb || verb == ElevatedWorker.RestoreVerb)
+            if (verb == ElevatedWorker.InstallVerb || verb == ElevatedWorker.RollbackVerb || verb == ElevatedWorker.RestoreVerb || verb == ElevatedWorker.CleanVerb)
             {
                 ShutdownMode = ShutdownMode.OnExplicitShutdown;
                 Shutdown(await Task.Run(() => ElevatedWorker.Run(e.Args)));
