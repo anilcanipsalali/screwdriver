@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
@@ -6,12 +7,25 @@ using System.Windows.Interop;
 namespace Screwdriver.Services
 {
     /// <summary>Windows'un klasör seçme penceresi; .NET Framework'te WPF karşılığı yoktur.</summary>
-    internal static class FolderPicker
+    public static class FolderPicker
     {
         private const uint PickFolders = 0x20, ForceFileSystem = 0x40, FileSystemPath = 0x80058000;
 
+        /// <summary>Son yedeğin bulunduğu klasör; silindiyse en yakın üst klasör, disk takılı değilse null.</summary>
+        public static string? StartFolder(string lastBackup)
+        {
+            try
+            {
+                var folder = lastBackup.Length == 0 ? null : Path.GetDirectoryName(lastBackup);
+                while (folder != null && !Directory.Exists(folder)) folder = Path.GetDirectoryName(folder);
+                return folder;
+            }
+            catch (ArgumentException) { return null; } // Elle bozulmuş ayar dosyası.
+        }
+
+        /// <param name="start">İlk açılacak klasör; null ise Windows'un hatırladığı.</param>
         /// <returns>Vazgeçilirse null.</returns>
-        public static string? Show(Window owner, string title)
+        public static string? Show(Window owner, string title, string? start)
         {
             var dialog = (IFileDialog)new FileOpenDialog();
             try
@@ -19,6 +33,8 @@ namespace Screwdriver.Services
                 dialog.GetOptions(out var options);
                 dialog.SetOptions(options | PickFolders | ForceFileSystem);
                 dialog.SetTitle(title);
+                var shellItem = typeof(IShellItem).GUID;
+                if (start != null && SHCreateItemFromParsingName(start, IntPtr.Zero, ref shellItem, out var folder) == 0) dialog.SetFolder(folder);
                 if (dialog.Show(new WindowInteropHelper(owner).Handle) != 0) return null;
                 dialog.GetResult(out var item);
                 item.GetDisplayName(FileSystemPath, out var path);
@@ -26,6 +42,9 @@ namespace Screwdriver.Services
             }
             finally { Marshal.ReleaseComObject(dialog); }
         }
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        private static extern int SHCreateItemFromParsingName(string path, IntPtr context, ref Guid type, out IShellItem item);
 
         [ComImport, Guid("DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7")]
         private class FileOpenDialog { }

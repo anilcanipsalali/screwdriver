@@ -50,7 +50,7 @@ Ayarlar sekmesindedir ve varsayılan olarak kapalıdır. Açılınca Görev Zama
 
 ## Ayarlar
 
-Dil (Türkçe, İngilizce), tema (Windows ile aynı, açık, koyu), vurgu rengi, açılışta tarama, NVIDIA denetimi, haftalık denetim, geri yükleme noktası, Başlat menüsü kısayolu ve uygulama güncellemeleri. Ayarlar `%LOCALAPPDATA%\Screwdriver\settings.json` dosyasında tutulur.
+Dil (Türkçe, İngilizce), tema (Windows ile aynı, açık, kum, koyu, gri, gece mavisi, siyah), vurgu rengi, açılışta tarama, NVIDIA denetimi, haftalık denetim, geri yükleme noktası, Başlat menüsü kısayolu ve uygulama güncellemeleri. Ayarlar `%LOCALAPPDATA%\Screwdriver\settings.json` dosyasında tutulur.
 
 Uygulamanın önceki adı DriverUpdater idi; o adla kaydedilen ayarlar, geçmiş, otomatik yedekler ve haftalık görev ilk kullanımda kendiliğinden taşınır. Eski yedek klasörleri de geçerlidir.
 

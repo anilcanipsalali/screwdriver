@@ -333,8 +333,8 @@ namespace Screwdriver.Core
             ["Yeşil"] = "Green",
             ["Mavi"] = "Blue",
             ["Mor"] = "Purple",
-            ["Turuncu"] = "Orange",
-            ["Pembe"] = "Pink",
+            ["Kehribar"] = "Amber",
+            ["Gül"] = "Rose",
             ["Windows bu aygıtta sorun bildirmiyor."] = "Windows reports no problem with this device.",
             ["Aygıt şu an kullanılmıyor (kod {0})."] = "The device is not in use right now (code {0}).",
             ["Tür"] = "Type",
@@ -394,6 +394,13 @@ namespace Screwdriver.Core
             ["Yedeği doğrula"] = "Verify backup",
             ["Doğrulandı"] = "Verified",
             ["Yedek klasöründeki kayıt dosyasının adı artık İngilizce: backup.json. Eski yedekleriniz de okunur."] = "The record file in backup folders now has an English name: backup.json. Older backups still work.",
+            ["İndigo"] = "Indigo",
+            ["Gri"] = "Gray",
+            ["Kum"] = "Sand",
+            ["Gece mavisi"] = "Midnight",
+            ["Siyah"] = "Black",
+            ["Yeni temalar: Kum, Gri, Gece mavisi ve Siyah. Vurgu renkleri yenilendi; İndigo ve Gri eklendi."] = "New themes: Sand, Gray, Midnight and Black. Accent colors were redesigned, with Indigo and Gray added.",
+            ["Yedekleme, son yedek aldığınız klasörden başlar."] = "Backing up starts in the folder you last used.",
         };
     }
 }

@@ -9,26 +9,49 @@ namespace Screwdriver.Tests
 {
     public class SettingsTests
     {
-        public static TheoryData<bool, string> Looks()
+        public static TheoryData<string, string> Looks()
         {
-            var data = new TheoryData<bool, string>();
-            foreach (var accent in new[] { "Green", "Blue", "Purple", "Orange", "Pink" }) { data.Add(true, accent); data.Add(false, accent); }
+            var data = new TheoryData<string, string>();
+            foreach (var theme in ThemeManager.Themes.Skip(1)) foreach (var accent in ThemeManager.Accents) data.Add(theme.Key, accent.Key);
             return data;
         }
 
         [Theory]
         [MemberData(nameof(Looks))]
-        public void Text_is_readable_in_every_theme_and_accent(bool dark, string accent)
+        public void Text_is_readable_in_every_theme_and_accent(string theme, string accent)
         {
-            var c = ThemeManager.Colors(dark, accent);
+            var c = ThemeManager.Colors(theme, accent);
             foreach (var (text, back) in new[] { ("Text", "Bg"), ("Text", "Surface"), ("Text", "SurfaceHover"), ("Muted", "Bg"), ("Muted", "Surface"), ("Muted", "SurfaceHover"),
-                ("Accent", "Surface"), ("OnAccent", "Accent"), ("OnAccent", "AccentHover"), ("Good", "SurfaceHover"), ("Bad", "SurfaceHover"), ("Warn", "WarnBg") })
+                ("AccentText", "Bg"), ("AccentText", "Surface"), ("OnAccent", "Accent"), ("OnAccent", "AccentHover"), ("Good", "SurfaceHover"), ("Bad", "SurfaceHover"), ("Warn", "WarnBg") })
                 Assert.True(Contrast(c[text], c[back]) >= 4.5, $"{text} / {back}: {Contrast(c[text], c[back]):0.00}");
         }
 
         [Fact]
-        public void Both_themes_define_the_same_colors() =>
-            Assert.Equal(ThemeManager.Colors(true, "Green").Keys.OrderBy(k => k), ThemeManager.Colors(false, "yok").Keys.OrderBy(k => k));
+        public void Every_theme_defines_every_color_and_unknown_accents_fall_back_to_green()
+        {
+            Assert.True(ThemeManager.Themes.Count() >= 7 && ThemeManager.Accents.Count() >= 7);
+            foreach (var theme in ThemeManager.Themes.Skip(1)) Assert.All(ThemeManager.Colors(theme.Key, "Blue").Values, color => Assert.Matches("^#([0-9A-F]{6}|[0-9A-F]{8})$", color));
+            Assert.Equal(ThemeManager.Colors("Dark", "Green"), ThemeManager.Colors("Dark", "yok"));
+        }
+
+        [Fact]
+        public void Accents_saved_by_older_versions_still_exist() =>
+            Assert.Empty(new[] { "Green", "Blue", "Purple", "Orange", "Pink" }.Except(ThemeManager.Accents.Select(a => a.Key)));
+
+        [Fact]
+        public void Backup_starts_where_the_last_one_was_made()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "ScrewdriverTests-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path.Combine(root, "yedekler"));
+            try
+            {
+                Assert.Equal(Path.Combine(root, "yedekler"), FolderPicker.StartFolder(Path.Combine(root, "yedekler", "DriverBackup_1"))); // yedeğin kendisi silinmiş olabilir
+                Assert.Equal(root, FolderPicker.StartFolder(Path.Combine(root, "silinmiş", "DriverBackup_1")));
+                Assert.Null(FolderPicker.StartFolder(""));
+                Assert.Null(FolderPicker.StartFolder(@"?:\yok\DriverBackup_1"));
+            }
+            finally { Directory.Delete(root, recursive: true); }
+        }
 
         [Fact]
         public void Only_one_choice_is_selected_and_changes_are_reported()

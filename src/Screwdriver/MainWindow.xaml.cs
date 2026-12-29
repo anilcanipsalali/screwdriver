@@ -22,7 +22,8 @@ namespace Screwdriver
             DataContext = _model;
             SourceInitialized += (_, _) => PaintTitleBar();
             ThemeManager.Changed += PaintTitleBar;
-            Closed += (_, _) => { ThemeManager.Changed -= PaintTitleBar; _model.Stop(); };
+            ThemeManager.Changed += _model.Preferences.RefreshSwatches;
+            Closed += (_, _) => { ThemeManager.Changed -= PaintTitleBar; ThemeManager.Changed -= _model.Preferences.RefreshSwatches; _model.Stop(); };
             Loaded += async (_, _) => await Task.WhenAll(scan ? _model.ScanAsync() : Task.CompletedTask, _model.LoadBackupSummaryAsync());
         }
 
@@ -74,9 +75,17 @@ namespace Screwdriver
 
         private void PaintTitleBar()
         {
-            const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+            const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20, DWMWA_CAPTION_COLOR = 35, DWMWA_TEXT_COLOR = 36;
             var on = ThemeManager.IsDark ? 1 : 0;
-            DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, DWMWA_USE_IMMERSIVE_DARK_MODE, ref on, sizeof(int));
+            var handle = new WindowInteropHelper(this).Handle;
+            DwmSetWindowAttribute(handle, DWMWA_USE_IMMERSIVE_DARK_MODE, ref on, sizeof(int));
+            // Başlık çubuğu temayla aynı renkte olur; Windows 10 bu iki ayarı yok sayar.
+            foreach (var (attribute, name) in new[] { (DWMWA_CAPTION_COLOR, "Bg"), (DWMWA_TEXT_COLOR, "Text") })
+            {
+                var color = ((System.Windows.Media.SolidColorBrush)FindResource(name)).Color;
+                var value = color.R | color.G << 8 | color.B << 16;
+                DwmSetWindowAttribute(handle, attribute, ref value, sizeof(int));
+            }
         }
 
         [DllImport("dwmapi.dll")]

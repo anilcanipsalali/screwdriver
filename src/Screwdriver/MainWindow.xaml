@@ -49,7 +49,7 @@
             </StackPanel>
 
             <StackPanel Grid.Row="2">
-                <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Accent}" BorderThickness="1" CornerRadius="8" Padding="14,8" Margin="0,16,8,0"
+                <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource AccentText}" BorderThickness="1" CornerRadius="8" Padding="14,8" Margin="0,16,8,0"
                         Visibility="{Binding HasAppUpdate, Converter={StaticResource Visible}}">
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
@@ -112,7 +112,7 @@
                         <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                             <TextBlock Text="{Binding Name}" Style="{StaticResource Name}" />
                             <TextBlock Text="{Binding Source}" Style="{StaticResource Sub}" />
-                            <TextBlock Text="{l:Localize 'NVIDIA\'nın sitesinden kurulur'}" Style="{StaticResource Sub}" Foreground="{DynamicResource Accent}" />
+                            <TextBlock Text="{l:Localize 'NVIDIA\'nın sitesinden kurulur'}" Style="{StaticResource Sub}" Foreground="{DynamicResource AccentText}" />
                         </StackPanel>
                     </DockPanel>
                 </Border>
@@ -154,7 +154,7 @@
                                         <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,16,0">
                                             <TextBlock Text="{Binding Name}" Style="{StaticResource Name}" ToolTip="{Binding Name}" />
                                             <TextBlock Text="{Binding Source}" Style="{StaticResource Sub}" />
-                                            <TextBlock Text="{l:Localize 'Windows Update bu bilgisayar için öneriyor'}" Style="{StaticResource Sub}" Foreground="{DynamicResource Accent}"
+                                            <TextBlock Text="{l:Localize 'Windows Update bu bilgisayar için öneriyor'}" Style="{StaticResource Sub}" Foreground="{DynamicResource AccentText}"
                                                        Visibility="{Binding IsOffered, Converter={StaticResource Visible}}" />
                                             <TextBlock Text="{Binding State}" TextWrapping="Wrap">
                                                 <TextBlock.Style>
@@ -262,7 +262,7 @@
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock" BasedOn="{StaticResource Sub}">
                                                         <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding Tone}" Value="accent"><Setter Property="Foreground" Value="{DynamicResource Accent}" /></DataTrigger>
+                                                            <DataTrigger Binding="{Binding Tone}" Value="accent"><Setter Property="Foreground" Value="{DynamicResource AccentText}" /></DataTrigger>
                                                             <DataTrigger Binding="{Binding Tone}" Value="bad"><Setter Property="Foreground" Value="{DynamicResource Bad}" /></DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
@@ -357,7 +357,7 @@
                                 <TextBlock Text="{l:Localize 'Sürücüleri yedekle'}" Style="{StaticResource Name}" />
                                 <TextBlock Style="{StaticResource Sub}" TextWrapping="Wrap" LineHeight="18"
                                            Text="{l:Localize 'Kurulu üretici sürücülerini seçtiğiniz klasöre kopyalar. Format öncesinde USB belleğe ya da başka bir diske alın. Bu uygulama da yedeğin içine konur.'}" />
-                                <TextBlock Text="{Binding BackupSummary}" Style="{StaticResource Sub}" Foreground="{DynamicResource Accent}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                                <TextBlock Text="{Binding BackupSummary}" Style="{StaticResource Sub}" Foreground="{DynamicResource AccentText}" TextWrapping="Wrap" Margin="0,6,0,0" />
                                 <StackPanel Orientation="Horizontal" Margin="0,2,0,0" Visibility="{Binding HasLastBackup, Converter={StaticResource Visible}}">
                                     <Button Style="{StaticResource Link}" Content="{l:Localize 'Son yedeği aç'}" ToolTip="{Binding LastBackupFolder}" Margin="-8,0,0,0"
                                             Command="{Binding OpenFolderCommand}" CommandParameter="{Binding LastBackupFolder}" />
@@ -386,7 +386,7 @@
                                     <TextBlock Text="{l:Localize 'Eski sürücüleri temizle'}" Style="{StaticResource Name}" />
                                     <TextBlock Style="{StaticResource Sub}" TextWrapping="Wrap" LineHeight="18"
                                                Text="{l:Localize 'Windows\'ta biriken, yerini yenisi almış sürücü paketlerini siler. Kullanılan sürücülere ve Geçmiş\'ten geri dönmek için gerekenlere dokunmaz.'}" />
-                                    <TextBlock Text="{Binding CleanupSummary}" Style="{StaticResource Sub}" Foreground="{DynamicResource Accent}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                                    <TextBlock Text="{Binding CleanupSummary}" Style="{StaticResource Sub}" Foreground="{DynamicResource AccentText}" TextWrapping="Wrap" Margin="0,6,0,0" />
                                     <Button Style="{StaticResource Link}" Content="{Binding CleanupListText}" HorizontalAlignment="Left" Margin="-8,2,0,0"
                                             Command="{Binding ToggleCleanupListCommand}" Visibility="{Binding HasCleanup, Converter={StaticResource Visible}}" />
                                 </StackPanel>
@@ -435,13 +435,18 @@
                                 </StackPanel>
                             </DockPanel>
                             <Border Style="{StaticResource Rule}" />
-                            <DockPanel>
-                                <ItemsControl DockPanel.Dock="Right" Style="{StaticResource Segments}" ItemsSource="{Binding Themes}" />
-                                <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
-                                    <TextBlock Text="{l:Localize 'Tema'}" Style="{StaticResource Name}" />
-                                    <TextBlock Text="{l:Localize 'Windows ile aynı seçiliyken Windows temanız değişince uygulama da değişir.'}" Style="{StaticResource Sub}" TextWrapping="Wrap" LineHeight="18" />
-                                </StackPanel>
-                            </DockPanel>
+                            <StackPanel>
+                                <TextBlock Text="{l:Localize 'Tema'}" Style="{StaticResource Name}" />
+                                <TextBlock Text="{l:Localize 'Windows ile aynı seçiliyken Windows temanız değişince uygulama da değişir.'}" Style="{StaticResource Sub}" TextWrapping="Wrap" LineHeight="18" />
+                                <ItemsControl ItemsSource="{Binding Themes}" IsTabStop="False" Margin="-6,10,0,-6">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <RadioButton Style="{StaticResource ThemeTile}" IsChecked="{Binding IsSelected}" AutomationProperties.Name="{Binding Label}" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
                             <Border Style="{StaticResource Rule}" />
                             <DockPanel>
                                 <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Accents}" IsTabStop="False" VerticalAlignment="Center">
@@ -651,7 +656,7 @@
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
                                                 <StackPanel Margin="0,0,8,14">
-                                                    <TextBlock Text="{Binding Key}" Style="{StaticResource Name}" Foreground="{DynamicResource Accent}" Margin="0,0,0,4" />
+                                                    <TextBlock Text="{Binding Key}" Style="{StaticResource Name}" Foreground="{DynamicResource AccentText}" Margin="0,0,0,4" />
                                                     <ItemsControl ItemsSource="{Binding Value}" IsTabStop="False">
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate>

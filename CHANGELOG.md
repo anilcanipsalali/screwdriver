@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0
+
+- New themes: Sand, Gray, Midnight and Black, with previews in Settings.
+- Redesigned accent colors; Indigo and Gray added.
+- Backing up starts in the folder used last time.
+
 ## 1.3.1
 
 - The record file in backup folders is now named `backup.json` instead of `yedek.json`. Older backups still work.

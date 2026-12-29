@@ -16,18 +16,21 @@ namespace Screwdriver.ViewModels
     {
         private readonly Action<Choice> _selected;
         private bool _isSelected;
+        private Brush? _swatch;
 
         public Choice(string value, string label, Brush? swatch, Action<Choice> selected)
         {
             Value = value;
             Label = label;
-            Swatch = swatch;
+            _swatch = swatch;
             _selected = selected;
         }
 
         public string Value { get; }
         public string Label { get; }
-        public Brush? Swatch { get; }
+        public Brush? Swatch { get => _swatch; set => Set(ref _swatch, value); }
+        /// <summary>Tema önizlemesi; tema olmayan seçeneklerde boş.</summary>
+        public IReadOnlyList<ThemePreview> Previews { get; set; } = Array.Empty<ThemePreview>();
         public bool IsSelected
         {
             get => _isSelected;
@@ -61,8 +64,9 @@ namespace Screwdriver.ViewModels
         {
             _settings = settings;
             _notify = notify;
-            Themes = Choice.List(new (string, string, Brush?)[] { (ThemeManager.System, L.T("Windows ile aynı"), null), (ThemeManager.Light, L.T("Açık"), null), (ThemeManager.Dark, L.T("Koyu"), null) },
-                settings.Theme, value => { _settings.Theme = value; SaveLook(); });
+            var themes = ThemeManager.Themes.ToList();
+            Themes = Choice.List(themes.Select(t => (t.Key, t.Label, (Brush?)null)), settings.Theme, value => { _settings.Theme = value; SaveLook(); });
+            foreach (var (choice, theme) in Themes.Zip(themes, (c, t) => (c, t))) choice.Previews = theme.Previews;
             Languages = Choice.List(new (string, string, Brush?)[] { (L.System, L.T("Windows ile aynı"), null), (L.Turkish, "Türkçe", null), (L.English, "English", null) },
                 settings.Language, value =>
                 {
@@ -137,6 +141,12 @@ namespace Screwdriver.ViewModels
         }
 
         public string WeeklyCheckText { get => _weeklyText; private set => Set(ref _weeklyText, value); }
+
+        /// <summary>Tema değişince vurgu renklerinin tonu da değişir.</summary>
+        public void RefreshSwatches()
+        {
+            foreach (var (choice, accent) in Accents.Zip(ThemeManager.Accents, (c, a) => (c, a))) choice.Swatch = accent.Swatch;
+        }
 
         private void SaveLook()
         {

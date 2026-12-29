@@ -64,6 +64,15 @@ namespace Screwdriver.Tests
             Assert.Empty(Regex.Matches(Regex.Replace(xaml, "<!--.*?-->", "", RegexOptions.Singleline), @"=""([^""{][^""]*[çğıöşüÇĞİÖŞÜ][^""]*)""").Cast<Match>().Select(m => m.Groups[1].Value));
         }
 
+        [Fact]
+        public void Theme_and_accent_names_are_translated()
+        {
+            string[] Names() => ThemeManager.Themes.Select(t => t.Label).Concat(ThemeManager.Accents.Select(c => c.Label)).ToArray();
+            var turkish = Names();
+            L.Use(L.English);
+            Assert.All(turkish.Zip(Names(), (t, e) => (t, e)), n => Assert.NotEqual(n.t, n.e));
+        }
+
         private static IEnumerable<string> Sources(string pattern, [CallerFilePath] string here = "") =>
             Directory.GetFiles(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "src", "Screwdriver"), pattern, SearchOption.AllDirectories)
                 .Where(f => !Regex.IsMatch(f, @"[\\/](obj|bin)[\\/]"));

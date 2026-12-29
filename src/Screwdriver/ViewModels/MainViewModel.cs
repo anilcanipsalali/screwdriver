@@ -503,7 +503,7 @@ namespace Screwdriver.ViewModels
 
         private Task PickAndBackupAsync()
         {
-            var parent = FolderPicker.Show(Application.Current.MainWindow, L.T("Yedeğin konacağı klasörü seçin"));
+            var parent = FolderPicker.Show(Application.Current.MainWindow, L.T("Yedeğin konacağı klasörü seçin"), FolderPicker.StartFolder(_settings.LastBackupFolder));
             return parent == null ? Task.CompletedTask : BackupAsync(parent);
         }
 
@@ -543,7 +543,7 @@ namespace Screwdriver.ViewModels
         private async Task PickAndRestoreAsync()
         {
             var owner = Application.Current.MainWindow;
-            var folder = FolderPicker.Show(owner, L.T("Yedek klasörünü seçin (DriverBackup_…)"));
+            var folder = FolderPicker.Show(owner, L.T("Yedek klasörünü seçin (DriverBackup_…)"), FolderPicker.StartFolder(_settings.LastBackupFolder));
             if (folder == null) return;
             Notice = "";
             var manifest = BackupService.Load(folder);
