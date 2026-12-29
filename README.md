@@ -33,7 +33,7 @@ Two settings add something to Windows, and both are off by default: the weekly c
 ## Uninstall
 
 1. In Settings, turn off *Weekly check* and *Show in Start menu*.
-2. Delete `Screwdriver.exe` (or run `winget uninstall Screwdriver` if you installed it with winget).
+2. Delete `Screwdriver.exe`.
 3. To remove its data as well, delete `%LOCALAPPDATA%\Screwdriver` and `C:\ProgramData\Screwdriver`. The second folder holds automatic backups of replaced drivers.
 
 Drivers you installed stay in place.

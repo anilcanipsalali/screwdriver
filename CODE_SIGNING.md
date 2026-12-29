@@ -1,6 +1,6 @@
 # Code signing policy
 
-**Status:** releases are not signed yet. We intend to apply to the [SignPath Foundation](https://signpath.org/) programme for open source projects. If the project is accepted, this will apply:
+**Status:** releases are not signed, and no application has been made yet. If the project later joins the [SignPath Foundation](https://signpath.org/) programme for open source projects, this will apply:
 
 > Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/)
 

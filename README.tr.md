@@ -68,7 +68,7 @@ git tag v1.1.0
 git push origin v1.1.0
 ```
 
-winget manifestlerini üretip doğrulamak için (sürüm yayımlandıktan sonra):
+Uygulama henüz winget listesinde değil. İleride başvurmak için manifestleri üretip doğrulamak (sürüm yayımlandıktan sonra):
 
 ```powershell
 .\packaging\New-WingetManifest.ps1 -Version 1.2.0
