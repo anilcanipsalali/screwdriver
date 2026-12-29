@@ -54,7 +54,7 @@ namespace Screwdriver
 
         private void FocusSheetButton(object sender, DependencyPropertyChangedEventArgs e)
         {
-            if ((bool)e.NewValue) Dispatcher.InvokeAsync(() => CloseSheetButton.Focus(), DispatcherPriority.Input);
+            if ((bool)e.NewValue) Dispatcher.InvokeAsync(() => (CloseSheetButton.IsVisible ? CloseSheetButton : LeaveSheetButton).Focus(), DispatcherPriority.Input);
         }
 
         protected override void OnClosing(CancelEventArgs e)
@@ -62,7 +62,7 @@ namespace Screwdriver
             base.OnClosing(e);
             if (!_model.IsInstalling && !_model.IsBackingUp) return;
             e.Cancel = true;
-            MessageBox.Show(this, _model.IsBackingUp ? L.T("Yedekleme sürüyor. Bitmesini bekleyin ya da önce İptal'e basın.")
+            MessageBox.Show(this, _model.IsBackingUp ? L.T("Yedek işlemi sürüyor. Bitmesini bekleyin ya da önce iptal edin.")
                 : L.T("Sürücü kurulumu sürüyor. Bittiğinde pencereyi kapatabilirsiniz."), Title, MessageBoxButton.OK, MessageBoxImage.Information);
         }
 

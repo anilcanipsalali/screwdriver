@@ -372,7 +372,7 @@
                             <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
                                 <TextBlock Text="{l:Localize 'Yedekten geri yükle'}" Style="{StaticResource Name}" />
                                 <TextBlock Style="{StaticResource Sub}" TextWrapping="Wrap" LineHeight="18"
-                                           Text="{l:Localize 'Yedekteki sürücüleri yükler; internet gerekmez. Aygıtta daha yeni bir sürücü varsa değiştirmez. Yeni kurduğunuz bir sürücüyü geri almak için Geçmiş sekmesini kullanın.'}" />
+                                           Text="{l:Localize 'Yedeğin içindekileri gösterir; doğrulayabilir, istediğiniz sürücüleri seçip yükleyebilirsiniz. İnternet gerekmez, daha yeni bir sürücü varsa değiştirilmez.'}" />
                             </StackPanel>
                         </DockPanel>
                     </Border>
@@ -529,6 +529,7 @@
                             </DockPanel>
                             <StackPanel Orientation="Horizontal" Margin="-8,6,0,0">
                                 <Button Style="{StaticResource Link}" Content="{l:Localize 'Şimdi denetle'}" Command="{Binding DataContext.CheckAppCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                <Button Style="{StaticResource Link}" Content="{l:Localize 'Yenilikler'}" Command="{Binding DataContext.ShowWhatsNewCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
                                 <TextBlock Text="{Binding DataContext.AppCheckText, RelativeSource={RelativeSource AncestorType=Window}}" Style="{StaticResource Sub}" Margin="8,0,0,0" VerticalAlignment="Center" />
                             </StackPanel>
                             <Border Style="{StaticResource Rule}" />
@@ -583,7 +584,19 @@
                         </TextBlock>
                     </StackPanel>
                     <DockPanel DockPanel.Dock="Bottom" Margin="0,18,0,0">
-                        <Button x:Name="CloseSheetButton" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="{l:Localize 'Kapat'}" Padding="22,10" IsCancel="True" Command="{Binding CloseSheetCommand}" />
+                        <Button x:Name="CloseSheetButton" DockPanel.Dock="Right" Content="{l:Localize 'Kapat'}" Padding="22,10" IsCancel="True" Command="{Binding CloseSheetCommand}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource Primary}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Sheet.HasPrimary}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Visibility="{Binding Sheet.HasPrimary, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
+                            <Button x:Name="LeaveSheetButton" Content="{l:Localize 'Vazgeç'}" Padding="18,10" IsCancel="True" Margin="0,0,8,0" Command="{Binding CloseSheetCommand}" />
+                            <Button Style="{StaticResource Primary}" Content="{Binding Sheet.PrimaryLabel}" Padding="22,10" Command="{Binding RunSheetCommand}" />
+                        </StackPanel>
                         <StackPanel Orientation="Horizontal">
                             <Button Content="{Binding Sheet.CopyLabel}" Margin="0,0,8,0" Command="{Binding CopySheetCommand}" Visibility="{Binding Sheet.CanCopy, Converter={StaticResource Visible}, FallbackValue=Collapsed}" />
                             <Button Content="{Binding Sheet.LinkLabel}" Command="{Binding OpenUrlCommand}" CommandParameter="{Binding Sheet.LinkUrl}" Visibility="{Binding Sheet.HasLink, Converter={StaticResource Visible}, FallbackValue=Collapsed}" />
@@ -631,6 +644,90 @@
                                         </StackPanel>
                                     </StackPanel>
                                 </ScrollViewer>
+                            </DataTemplate>
+                            <DataTemplate DataType="{x:Type vm:WhatsNewSheet}">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                                    <ItemsControl ItemsSource="{Binding Versions}" IsTabStop="False">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Margin="0,0,8,14">
+                                                    <TextBlock Text="{Binding Key}" Style="{StaticResource Name}" Foreground="{DynamicResource Accent}" Margin="0,0,0,4" />
+                                                    <ItemsControl ItemsSource="{Binding Value}" IsTabStop="False">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <DockPanel Margin="0,5">
+                                                                    <TextBlock Text="&#xE73E;" FontFamily="{StaticResource Icons}" Foreground="{DynamicResource Good}" Margin="0,3,12,0" VerticalAlignment="Top" />
+                                                                    <TextBlock Text="{Binding}" TextWrapping="Wrap" LineHeight="20" />
+                                                                </DockPanel>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </DataTemplate>
+                            <DataTemplate DataType="{x:Type vm:RestoreSheet}">
+                                <DockPanel>
+                                    <Border DockPanel.Dock="Top" Background="{DynamicResource WarnBg}" CornerRadius="8" Padding="14,10" Margin="0,0,0,12">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Warning}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock Text="{Binding Warning}" Foreground="{DynamicResource Warn}" TextWrapping="Wrap" />
+                                    </Border>
+                                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                        <Button DockPanel.Dock="Right" Content="{l:Localize 'Yedeği doğrula'}" Command="{Binding DataContext.VerifyBackupCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                        <Button Style="{StaticResource Link}" Content="{Binding SelectAllText}" HorizontalAlignment="Left" Margin="-8,0,0,0" Command="{Binding DataContext.SelectAllPackagesCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                    </DockPanel>
+                                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10" Visibility="{Binding IsChecking, Converter={StaticResource Visible}}">
+                                        <ProgressBar Value="{Binding Progress, Mode=OneWay}" />
+                                        <TextBlock Text="{Binding ProgressText}" Style="{StaticResource Sub}" Margin="0,6,0,0" />
+                                    </StackPanel>
+                                    <TextBlock DockPanel.Dock="Top" Text="{Binding Summary}" TextWrapping="Wrap" Margin="0,0,0,10">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{DynamicResource Bad}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsHealthy}" Value="True"><Setter Property="Foreground" Value="{DynamicResource Good}" /></DataTrigger>
+                                                    <DataTrigger Binding="{Binding Summary}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                                        <ItemsControl ItemsSource="{Binding Listed}" IsTabStop="False" Margin="0,0,10,0">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate DataType="{x:Type vm:RestoreChoice}">
+                                                    <DockPanel Margin="0,7">
+                                                        <CheckBox IsChecked="{Binding IsSelected}" AutomationProperties.Name="{Binding Name}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding State}" Style="{StaticResource Sub}" Margin="16,0,0,0" VerticalAlignment="Center" />
+                                                        <TextBlock DockPanel.Dock="Right" Text="&#xE73E;" FontFamily="{StaticResource Icons}" Foreground="{DynamicResource Good}" VerticalAlignment="Center" Margin="10,0,0,0"
+                                                                   ToolTip="{l:Localize 'Doğrulandı'}" Visibility="{Binding IsVerified, Converter={StaticResource Visible}}" />
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding Detail}" Style="{StaticResource Sub}" />
+                                                            <TextBlock Text="{Binding Problem}" TextWrapping="Wrap">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Sub}">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource Bad}" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding Problem}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </DockPanel>
                             </DataTemplate>
                             <DataTemplate DataType="{x:Type vm:ReportSheet}">
                                 <Border Background="{DynamicResource Bg}" CornerRadius="8" Padding="14,12">

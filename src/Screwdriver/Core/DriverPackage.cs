@@ -91,8 +91,18 @@ namespace Screwdriver.Core
             .ToList();
     }
 
+    public sealed class BackupFile
+    {
+        /// <summary>Paket klasörüne göre yol.</summary>
+        public string Path { get; set; } = "";
+        public long Size { get; set; }
+        public string Sha256 { get; set; } = "";
+    }
+
     public sealed class BackupItem
     {
+        /// <summary>Doğrulama için dosya özetleri; 1.3.0'dan önceki yedeklerde boştur.</summary>
+        public List<BackupFile> Files { get; set; } = new List<BackupFile>();
         public string Folder { get; set; } = "";
         public string Inf { get; set; } = "";
         public string Name { get; set; } = "";

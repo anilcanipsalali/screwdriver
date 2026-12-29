@@ -26,8 +26,8 @@ namespace Screwdriver.Services
             LaunchAsync(RollbackVerb, infName, onMessage);
 
         /// <returns>Kullanıcı yönetici iznini reddettiyse false.</returns>
-        public static Task<bool> RestoreAsync(string folder, bool restorePoint, Action<WorkerMessage> onMessage) =>
-            LaunchAsync(RestoreVerb, $"{Convert.ToBase64String(Encoding.UTF8.GetBytes(folder))} {(restorePoint ? "1" : "0")}", onMessage);
+        public static Task<bool> RestoreAsync(string folder, IEnumerable<int> packages, bool restorePoint, Action<WorkerMessage> onMessage) =>
+            LaunchAsync(RestoreVerb, $"{Convert.ToBase64String(Encoding.UTF8.GetBytes(folder))} {(restorePoint ? "1" : "0")} {string.Join(",", packages)}", onMessage);
 
         /// <returns>Kullanıcı yönetici iznini reddettiyse false.</returns>
         public static Task<bool> CleanAsync(IEnumerable<string> infNames, Action<WorkerMessage> onMessage) =>
@@ -88,7 +88,7 @@ namespace Screwdriver.Services
                 var restorePoint = args.Length > 3 && args[3] == "1";
                 if (args[0] == RollbackVerb) installer.Rollback(args[2]);
                 else if (args[0] == CleanVerb) installer.Clean(args[2].Split(','));
-                else if (args[0] == RestoreVerb) installer.Restore(Encoding.UTF8.GetString(Convert.FromBase64String(args[2])), restorePoint);
+                else if (args[0] == RestoreVerb) installer.Restore(Encoding.UTF8.GetString(Convert.FromBase64String(args[2])), args[4].Split(',').Select(int.Parse).ToList(), restorePoint);
                 else
                 {
                     var ids = args[2].Split(',').Select(id => Guid.Parse(id).ToString("D")).ToList();

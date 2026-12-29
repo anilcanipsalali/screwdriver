@@ -17,7 +17,7 @@ The file is not digitally signed yet, so Windows may show a SmartScreen warning 
 - **Updates drivers** from the [Microsoft Update Catalog](https://www.catalog.update.microsoft.com/) and Windows Update. A package is offered only if it fits the device, the Windows version and the architecture, and is newer than what is installed.
 - **Checks the device after installing.** If Windows reports a problem, it offers to go back to the previous driver, which was backed up first.
 - **Shows devices with problems** and the first thing to try.
-- **Backs up and restores** manufacturer drivers, for example before formatting. Restoring needs no internet.
+- **Backs up and restores** manufacturer drivers, for example before formatting. You can verify a backup and choose which drivers to restore; no internet is needed.
 - **Cleans up** old driver packages that were replaced by newer ones and are not in use.
 - **Logs driver changes** made by other programs, with the time and, when Windows recorded it, the program.
 - **Tells you about new NVIDIA drivers** and links to the download page; it does not install them.

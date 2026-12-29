@@ -90,6 +90,7 @@ namespace Screwdriver.Services
                         {
                             Folder = Path.GetFileName(target), Inf = p.OriginalName, Name = DisplayName(p),
                             DeviceClass = p.DeviceClass, Provider = p.Provider, Version = p.Version?.ToString() ?? "",
+                            Files = BackupVerifier.Describe(target, ct),
                         });
                     }
                     done += p.SizeBytes;

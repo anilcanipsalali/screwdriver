@@ -205,11 +205,12 @@ namespace Screwdriver.Services
         }
 
         /// <summary>Yedek klasöründeki paketleri kurar. Windows, aygıtta daha yenisi varsa onu değiştirmez.</summary>
-        public void Restore(string folder, bool createRestorePoint)
+        /// <param name="selected">Kurulacak paketlerin yedek.json'daki sıraları.</param>
+        public void Restore(string folder, IReadOnlyList<int> selected, bool createRestorePoint)
         {
             var manifest = BackupService.Load(folder) ?? throw new InvalidOperationException(L.T("Yedek klasörü okunamadı: ") + folder);
             // Uzantı paketleri, asıl sürücüler yerleştikten sonra eklenir.
-            var packages = manifest.Packages.OrderBy(p => p.DeviceClass.Equals("Extension", StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+            var packages = selected.Distinct().Select(i => manifest.Packages[i]).OrderBy(p => p.DeviceClass.Equals("Extension", StringComparison.OrdinalIgnoreCase) ? 1 : 0)
                 .Select(p => (Item: p, Inf: BackupService.InfPath(folder, p))).ToList();
 
             if (createRestorePoint)

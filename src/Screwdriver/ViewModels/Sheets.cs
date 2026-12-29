@@ -7,7 +7,7 @@ using Screwdriver.Services;
 namespace Screwdriver.ViewModels
 {
     /// <summary>Pencerenin üstünde açılan bilgi sayfası.</summary>
-    public abstract class Sheet
+    public abstract class Sheet : Observable
     {
         public abstract string Title { get; }
         public abstract string Subtitle { get; }
@@ -19,6 +19,9 @@ namespace Screwdriver.ViewModels
         public abstract string LinkUrl { get; }
         public bool CanCopy => CopyText.Length > 0;
         public bool HasLink => LinkUrl.Length > 0;
+        /// <summary>Sayfanın asıl düğmesi; yoksa boş.</summary>
+        public virtual string PrimaryLabel => "";
+        public bool HasPrimary => PrimaryLabel.Length > 0;
     }
 
     public sealed class DeviceDetails : Sheet
@@ -76,5 +79,133 @@ namespace Screwdriver.ViewModels
         public override string LinkLabel => L.T("GitHub'da bildir");
         // Rapor adrese eklenmez; ne paylaşacağına kullanıcı yapıştırarak karar verir.
         public override string LinkUrl => AppUpdater.Repository + "/issues/new?template=bug_report.md";
+    }
+
+    /// <summary>Yeni sürümle gelenler.</summary>
+    public sealed class WhatsNewSheet : Sheet
+    {
+        public WhatsNewSheet(IReadOnlyList<(Version Version, IReadOnlyList<string> Items)> versions, bool updated)
+        {
+            Versions = versions.Select(v => new KeyValuePair<string, IReadOnlyList<string>>("Screwdriver " + v.Version.ToString(2), v.Items)).ToList();
+            Subtitle = updated ? L.F($"Screwdriver {AppUpdater.Current} sürümüne güncellendi.") : "";
+        }
+
+        public IReadOnlyList<KeyValuePair<string, IReadOnlyList<string>>> Versions { get; }
+        public override string Title => L.T("Yenilikler");
+        public override string Subtitle { get; }
+        public override string CopyLabel => "";
+        public override string CopyText => "";
+        public override string LinkLabel => L.T("Tüm sürümler");
+        public override string LinkUrl => AppUpdater.Repository + "/releases";
+    }
+
+    /// <summary>Geri yükleme listesindeki paket.</summary>
+    public sealed class RestoreChoice : Observable
+    {
+        private bool _isSelected;
+        private string _problem = "";
+        private bool _isVerified;
+
+        public RestoreChoice(BackupItem item, IEnumerable<DriverPackage> store)
+        {
+            Name = item.Name;
+            Detail = string.Join(" · ", new[] { DeviceClasses.Label(item.DeviceClass), item.Provider, item.Version }.Where(t => t.Length > 0));
+            var version = Versions.Parse(item.Version);
+            var installed = store.Where(p => p.OriginalName.Equals(item.Inf, StringComparison.OrdinalIgnoreCase) && p.Provider.Equals(item.Provider, StringComparison.OrdinalIgnoreCase))
+                .Select(p => p.Version).Where(v => v != null).OrderByDescending(v => v).ToList();
+            var newest = installed.FirstOrDefault();
+            State = newest == null ? L.T("Sizde yok") : installed.Contains(version) ? L.T("Zaten var") : newest > version ? L.F($"Sizdeki daha yeni: {newest}") : L.F($"Sizdeki daha eski: {newest}");
+            // Windows daha yenisini eskisiyle değiştirmez; işe yaramayacak olanlar baştan seçilmez.
+            _isSelected = newest == null || newest < version;
+        }
+
+        public string Name { get; }
+        public string Detail { get; }
+        public string State { get; }
+        public bool IsSelected { get => _isSelected; set => Set(ref _isSelected, value); }
+        /// <summary>Doğrulamada bulunan sorun; yoksa boş.</summary>
+        public string Problem { get => _problem; private set => Set(ref _problem, value); }
+        public bool IsVerified { get => _isVerified; private set => Set(ref _isVerified, value); }
+
+        public void SetCheck(string? problem)
+        {
+            Problem = problem ?? "";
+            IsVerified = problem == null;
+            if (problem != null) IsSelected = false;
+        }
+    }
+
+    /// <summary>Yedeğin içindekiler: seçme, doğrulama ve geri yükleme.</summary>
+    public sealed class RestoreSheet : Sheet
+    {
+        private string _summary = "", _progressText = "";
+        private double _progress;
+        private bool _isChecking, _isHealthy;
+
+        public RestoreSheet(string folder, BackupManifest manifest, IReadOnlyList<DriverPackage> store, string board)
+        {
+            Folder = folder;
+            Manifest = manifest;
+            var when = DateTime.TryParse(manifest.CreatedAt, out var d) ? d.ToString("d MMMM yyyy HH:mm") : L.T("bilinmeyen tarih");
+            Subtitle = $"{when}  ·  {UpdateRow.SizeText(manifest.SizeBytes)}  ·  {folder}";
+            Warning = manifest.Board == board ? "" : L.F($"Bu yedek farklı bir bilgisayarda alınmış ({manifest.Computer}, {manifest.Board}). Sürücülerin çoğu bu bilgisayara uymayabilir.");
+            Choices = manifest.Packages.Select(p => new RestoreChoice(p, store)).ToList();
+            foreach (var c in Choices) c.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(RestoreChoice.IsSelected)) SelectionChanged(); };
+        }
+
+        public string Folder { get; }
+        public BackupManifest Manifest { get; }
+        /// <summary>yedek.json sırasıyla; seçim bu sırayla kurucuya gider.</summary>
+        public IReadOnlyList<RestoreChoice> Choices { get; }
+        /// <summary>Ekrandaki sıra: sorunlu paketler önce.</summary>
+        public IReadOnlyList<RestoreChoice> Listed => Choices.OrderBy(c => c.Problem.Length > 0 ? 0 : 1).ToList();
+        public string Warning { get; }
+        public IReadOnlyList<int> Selected => Choices.Select((c, i) => (c, i)).Where(x => x.c.IsSelected).Select(x => x.i).ToList();
+        public string SelectAllText => Choices.Any(c => !c.IsSelected) ? L.T("Tümünü seç") : L.T("Seçimi kaldır");
+        /// <summary>Doğrulamanın sonucu; yapılmadıysa boş.</summary>
+        public string Summary { get => _summary; private set => Set(ref _summary, value); }
+        public bool IsHealthy { get => _isHealthy; private set => Set(ref _isHealthy, value); }
+        public bool IsChecking { get => _isChecking; set => Set(ref _isChecking, value); }
+        public double Progress { get => _progress; set => Set(ref _progress, value); }
+        public string ProgressText { get => _progressText; set => Set(ref _progressText, value); }
+
+        public override string Title => L.T("Yedekten geri yükle");
+        public override string Subtitle { get; }
+        public override string CopyLabel => "";
+        public override string CopyText => "";
+        public override string LinkLabel => "";
+        public override string LinkUrl => "";
+        public override string PrimaryLabel => L.F($"Geri yükle ({Selected.Count})");
+
+        public void ToggleAll()
+        {
+            var select = Choices.Any(c => !c.IsSelected);
+            foreach (var c in Choices) c.IsSelected = select;
+        }
+
+        public void Show(BackupCheck check)
+        {
+            for (var i = 0; i < Choices.Count; i++) Choices[i].SetCheck(check.Problems[i]);
+            Raise(nameof(Listed));
+            IsHealthy = check.IsHealthy;
+            var broken = check.Problems.Count(p => p != null);
+            Summary = check.GeneralProblem
+                ?? (broken > 0 ? L.F($"{broken} pakette sorun var; onların seçimi kaldırıldı. Yedeği yeniden almanız önerilir.")
+                : check.IsComplete ? L.F($"Yedek sağlam: {Choices.Count} paketin bütün dosyaları ve imzaları geçerli.")
+                : L.T("Dosyalar yerinde, boyutlar ve imzalar doğru. Bu yedek 1.3'ten önce alındığı için dosyaların içeriği tek tek karşılaştırılamadı; tam denetim için yeni bir yedek alın."));
+        }
+
+        public void Fail(string message)
+        {
+            IsHealthy = false;
+            Summary = message;
+        }
+
+        private void SelectionChanged()
+        {
+            Raise(nameof(PrimaryLabel));
+            Raise(nameof(SelectAllText));
+            System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+        }
     }
 }

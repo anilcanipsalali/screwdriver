@@ -1,0 +1,32 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Screwdriver.Core
+{
+    /// <summary>Uygulama içinde gösterilen yenilikler. İnternet gerekmesin ve iki dilde olsun diye uygulamayla birlikte gelir.</summary>
+    public static class WhatsNew
+    {
+        /// <summary>Yeniden eskiye. Her yeni sürümde buraya ve CHANGELOG.md'ye bir bölüm eklenir; testler unutulanı yakalar.</summary>
+        public static IReadOnlyList<(Version Version, IReadOnlyList<string> Items)> All => new (Version, IReadOnlyList<string>)[]
+        {
+            (new Version(1, 3, 0), new[]
+            {
+                L.T("Yedekten geri yüklerken istediğiniz sürücüleri seçebilirsiniz; her birinin yanında sizde kurulu olup olmadığı yazar."),
+                L.T("Yedeği doğrula düğmesi, dosyaların eksik ya da bozuk olmadığını ve imzaların geçerli olduğunu denetler."),
+                L.T("Güncellemelerden sonra yenilikler bu pencerede görünür."),
+            }),
+            (new Version(1, 2, 0), new[]
+            {
+                L.T("Tüm aygıtlar sekmesinde bir aygıta tıklayınca sürücüsünün ayrıntıları ve geçmişi açılır."),
+                L.T("Arama kutusu (Ctrl+F) Windows'la gelen aygıtlarda da arar."),
+                L.T("Anakart modeli ve BIOS sürümü gösterilir."),
+                L.T("Hata bildirirken paylaşmak için kişisel bilgi içermeyen bir sorun raporu hazırlanabilir."),
+            }),
+        };
+
+        /// <param name="last">Kullanıcının en son gördüğü sürüm; bilinmiyorsa yalnızca en yeni bölüm gösterilir.</param>
+        public static IReadOnlyList<(Version Version, IReadOnlyList<string> Items)> Since(Version? last) =>
+            last == null ? All.Take(1).ToList() : All.Where(v => v.Version > last).ToList();
+    }
+}

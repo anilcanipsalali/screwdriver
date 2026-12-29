@@ -59,7 +59,11 @@ namespace Screwdriver.ViewModels
             SkipAppCommand = new Command(_ => { AddIgnored(AppKey(_appRelease!)); ShowApp(null); });
             ShowDetailsCommand = new Command(row => ShowDetails(((DeviceRow)row!).Result));
             ShowProblemReportCommand = new Command(_ => Sheet = new ReportSheet(ProblemReport.Create(_results, Firmware, _settings, _messages.ToList())));
-            CloseSheetCommand = new Command(_ => Sheet = null);
+            CloseSheetCommand = new Command(_ => { if (Sheet is RestoreSheet { IsChecking: true }) _backup?.Cancel(); Sheet = null; });
+            RunSheetCommand = new Command(_ => _ = RestoreSelectedAsync((RestoreSheet)Sheet!), () => !IsBusy && Sheet is RestoreSheet { Selected: { Count: > 0 } });
+            VerifyBackupCommand = new Command(_ => _ = VerifyAsync((RestoreSheet)Sheet!), () => !IsBusy);
+            SelectAllPackagesCommand = new Command(_ => ((RestoreSheet)Sheet!).ToggleAll(), () => !IsBusy);
+            ShowWhatsNewCommand = new Command(_ => Sheet = new WhatsNewSheet(WhatsNew.All, updated: false));
             CopySheetCommand = new Command(_ => CopySheet());
             ClearSearchCommand = new Command(_ => SearchQuery = "");
             RestartWindowsCommand = new Command(_ => RestartWindows(), () => !IsBusy);
@@ -96,6 +100,10 @@ namespace Screwdriver.ViewModels
         public Command ShowDetailsCommand { get; }
         public Command ShowProblemReportCommand { get; }
         public Command CloseSheetCommand { get; }
+        public Command RunSheetCommand { get; }
+        public Command VerifyBackupCommand { get; }
+        public Command SelectAllPackagesCommand { get; }
+        public Command ShowWhatsNewCommand { get; }
         public Command CopySheetCommand { get; }
         public Command ClearSearchCommand { get; }
         public Command IgnoreNvidiaCommand { get; }
@@ -532,34 +540,50 @@ namespace Screwdriver.ViewModels
             finally { _backup = null; IsBackingUp = false; ProgressText = ""; }
         }
 
-        private Task PickAndRestoreAsync()
+        private async Task PickAndRestoreAsync()
         {
             var owner = Application.Current.MainWindow;
             var folder = FolderPicker.Show(owner, L.T("Yedek klasörünü seçin (DriverBackup_…)"));
-            if (folder == null) return Task.CompletedTask;
+            if (folder == null) return;
             Notice = "";
             var manifest = BackupService.Load(folder);
             if (manifest == null)
             {
                 Notice = L.T("Seçilen klasörde tamamlanmış bir yedek yok. Adı \"DriverBackup\" ile başlayan klasörün kendisini seçin.");
-                return Task.CompletedTask;
+                return;
             }
             if (IsNetworkPath(folder))
             {
                 Notice = L.T("Yönetici olarak çalışan kurulum ağ sürücülerini göremez. Yedeği önce bu bilgisayara ya da USB belleğe kopyalayın.");
-                return Task.CompletedTask;
+                return;
             }
 
-            var otherPc = manifest.Board != BackupService.Board;
-            var when = DateTime.TryParse(manifest.CreatedAt, out var d) ? d.ToString("d MMMM yyyy HH:mm") : L.T("bilinmeyen tarih");
-            var answer = MessageBox.Show(owner,
-                L.F($"{when} tarihli yedekteki {manifest.Packages.Count} sürücü paketi yüklenecek. Aygıtlarda daha yeni bir sürücü varsa değiştirilmez.")
-                + (otherPc ? L.F($"\n\nDikkat: Bu yedek farklı bir bilgisayarda alınmış ({manifest.Computer}, {manifest.Board}). Sürücülerin çoğu bu bilgisayara uymayabilir.") : "")
-                + L.T("\n\nDevam edilsin mi?"),
-                L.T("Yedekten geri yükle"), MessageBoxButton.YesNo, otherPc ? MessageBoxImage.Warning : MessageBoxImage.Question,
-                otherPc ? MessageBoxResult.No : MessageBoxResult.Yes);
-            return answer != MessageBoxResult.Yes ? Task.CompletedTask
-                : RestoreAsync(onMessage => ElevatedWorker.RestoreAsync(folder, _settings.CreateRestorePoint, onMessage));
+            if (_store.Count == 0) await LoadBackupSummaryAsync(); // Yedektekiler kurulu olanlarla karşılaştırılacak.
+            Sheet = new RestoreSheet(folder, manifest, _store, BackupService.Board);
+        }
+
+        private async Task VerifyAsync(RestoreSheet sheet)
+        {
+            sheet.Progress = 0;
+            sheet.ProgressText = L.T("Denetleniyor…");
+            sheet.IsChecking = true;
+            IsBackingUp = true;
+            using var cancel = _backup = new CancellationTokenSource();
+            try
+            {
+                var progress = new Progress<(double Percent, string Text)>(p => { sheet.Progress = p.Percent; sheet.ProgressText = p.Text; });
+                sheet.Show(await Task.Run(() => BackupVerifier.Check(sheet.Folder, sheet.Manifest, progress, cancel.Token)));
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { sheet.Fail(L.T("Denetlenemedi: ") + ex.Message); }
+            finally { _backup = null; IsBackingUp = false; sheet.IsChecking = false; }
+        }
+
+        private async Task RestoreSelectedAsync(RestoreSheet sheet)
+        {
+            var selected = sheet.Selected;
+            Sheet = null;
+            await RestoreAsync(onMessage => ElevatedWorker.RestoreAsync(sheet.Folder, selected, _settings.CreateRestorePoint, onMessage));
         }
 
         private async Task RestoreAsync(Func<Action<WorkerMessage>, Task<bool>> worker)
@@ -690,10 +714,21 @@ namespace Screwdriver.ViewModels
 
         public async Task AfterStartAsync(bool updated)
         {
-            if (updated) Notice = L.F($"Screwdriver {AppUpdater.Current} sürümüne güncellendi.");
+            ShowWhatsNew(updated);
             if (_settings.CheckApp) await CheckAppAsync(manual: false);
             await Task.Delay(3000); // Güncellemeden önceki süreç kapansın.
             AppUpdater.DeleteOld(System.Reflection.Assembly.GetExecutingAssembly().Location);
+        }
+
+        /// <summary>Yenilikler her sürümde bir kez gösterilir; uygulamayı ilk kez açana gösterilmez.</summary>
+        private void ShowWhatsNew(bool updated)
+        {
+            var current = AppUpdater.Current.ToString();
+            if (_settings.LastVersion == current) return;
+            var versions = WhatsNew.Since(Version.TryParse(_settings.LastVersion, out var last) ? last : null);
+            if (!_settings.IsFirstRun && versions.Count > 0) Sheet = new WhatsNewSheet(versions, updated);
+            _settings.LastVersion = current;
+            _settings.Save();
         }
 
         private async Task CheckAppAsync(bool manual)

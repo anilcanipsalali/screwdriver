@@ -30,7 +30,13 @@ namespace Screwdriver.Services
         private static string FilePath => Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Screwdriver", "settings.json");
 
-        public static Settings Load() => Json.Read<Settings>(FilePath) ?? new Settings();
+        /// <summary>Yeniliklerin en son gösterildiği sürüm.</summary>
+        public string LastVersion { get; set; } = "";
+        /// <summary>Ayar dosyası henüz yoktu; uygulama ilk kez açılıyor.</summary>
+        [ScriptIgnore]
+        public bool IsFirstRun { get; private set; }
+
+        public static Settings Load() => Json.Read<Settings>(FilePath) ?? new Settings { IsFirstRun = true };
         public void Save()
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);

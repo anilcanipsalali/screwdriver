@@ -18,7 +18,9 @@ Windows sürücülerini Microsoft'un kendi kaynaklarından güncelleyen, reklams
 
 Yedek ve temizlik sekmesi, üretici sürücülerini seçilen klasöre `pnputil /export-driver` ile çıkarır (yönetici izni gerekmez). Kullanılan tüm paketler ile takılı olmayan aygıtların en yeni paketi alınır; aynı paketin eski kopyaları ve Windows'la gelen Microsoft paketleri alınmaz. Uygulamanın kendisi de yedeğe konur, böylece format sonrasında internet olmadan geri yüklenebilir. Yedek, uygulama olmadan da Aygıt Yöneticisi'nin "Sürücüyü güncelleştir" seçeneğiyle kullanılabilir.
 
-Geri yükleme yönetici izni ister ve aygıtta daha yeni bir sürücü varsa onu değiştirmez.
+Geri yükleme yönetici izni ister ve aygıtta daha yeni bir sürücü varsa onu değiştirmez. Yedek klasörü seçilince içindekiler listelenir; yalnızca istenen paketler yüklenebilir.
+
+Yedeği doğrula, dosyaların SHA-256 özetini `yedek.json` ile, imza dosyalarını Windows'un kendi denetimiyle karşılaştırır. 1.3.0'dan önceki yedeklerde özet bulunmadığı için yalnızca boyutlara ve imzalara bakılır.
 
 Bir paket ancak mimarisi ve Windows sürümü uyuyorsa, aygıtı kurulu sürücü kadar özel bir kimlikle destekliyorsa, sürümü daha yeni ve tarihi daha eski değilse önerilir.
 
@@ -58,7 +60,7 @@ Simgenin kaynağı `src/Screwdriver/Assets/logo.svg`; 32 piksel ve altı için `
 
 Açılışta GitHub'daki en son sürüme bakılır. Kullanıcı isterse yeni `Screwdriver.exe` indirilir, GitHub'ın verdiği SHA-256 özetiyle doğrulanır ve çalışan dosyanın yerine konur; kendiliğinden hiçbir şey kurulmaz. Dosya ayrıca imzalanmadığı için güvenlik GitHub hesabına dayanır. **Bu özellik yalnızca depo herkese açıksa çalışır.**
 
-Yeni sürüm yayımlamak için `Directory.Build.props` içindeki sürümü artırıp aynı numarayla etiket gönderin; testler geçerse sürüm GitHub'da kendiliğinden oluşur:
+Yeni sürüm yayımlamak için `Directory.Build.props` içindeki sürümü artırın, `CHANGELOG.md` ve `Core/WhatsNew.cs` dosyalarına o sürümün bölümünü ekleyin ve aynı numarayla etiket gönderin; testler geçerse sürüm GitHub'da kendiliğinden oluşur:
 
 ```powershell
 git tag v1.1.0
