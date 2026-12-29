@@ -27,7 +27,7 @@ namespace Screwdriver.ViewModels
         private string _cleanupSummary = L.T("Eski sürücüler aranıyor…");
         private bool _isCleanupListOpen;
         private int _newChanges;
-        private bool _isUpdatingApp;
+        private bool _isUpdatingApp, _mergeAfterInstall;
         private double _appProgress;
         private AppRelease? _appRelease;
         private string _appCheckText = "", _query = "", _copyDone = "";
@@ -157,7 +157,7 @@ namespace Screwdriver.ViewModels
         public bool CanUpdateApp => !IsInstalling && !IsBackingUp && !IsUpdatingApp;
         public double AppProgress { get => _appProgress; private set { if (Set(ref _appProgress, value)) Raise(nameof(AppUpdateText)); } }
         public bool CanCancel => IsScanning || IsBackingUp;
-        public bool IsCheckingWindowsUpdate { get => _isCheckingWindowsUpdate; private set => Set(ref _isCheckingWindowsUpdate, value); }
+        public bool IsCheckingWindowsUpdate { get => _isCheckingWindowsUpdate; private set { if (Set(ref _isCheckingWindowsUpdate, value)) Raise(nameof(BackgroundText)); } }
 
         /// <summary>NVIDIA'nın sitesindeki yeni sürüm; yoksa null.</summary>
         public NvidiaRow? Nvidia { get => _nvidia; private set { if (Set(ref _nvidia, value)) UpdatesChanged(); } }
@@ -196,6 +196,7 @@ namespace Screwdriver.ViewModels
         public string EmptyText => IsScanning ? L.T("Sonuçlar tarama bitince burada görünecek.")
             : !_hasScanned ? L.T("Takılı aygıtları Microsoft Update Catalog ile karşılaştırmak için Tara'ya basın.")
             : _results.Any(r => r.Status == DeviceStatus.Failed) ? L.T("İnternet bağlantınızı kontrol edip yeniden tarayın. Ayrıntılar Tüm aygıtlar sekmesinde.")
+            : Pending > 0 ? L.T("Şimdilik yeni sürücü yok. Kalan aygıtlar arka planda denetleniyor; bulunan olursa burada görünür.")
             : HasHiddenUpdates ? L.T("Bulunan paketleri yoksaymıştınız. Aşağıdan geri getirebilirsiniz.")
             : _hasInstalled ? L.T("Kurduğunuz sürücüleri Geçmiş sekmesinde görebilirsiniz.")
             : L.T("Denetlenen aygıtlar için katalogda daha yeni ve uyumlu bir paket yok.");
@@ -225,10 +226,6 @@ namespace Screwdriver.ViewModels
             ProgressText = L.T("Aygıtlar okunuyor…");
 
             using var service = new ScanService();
-            service.Throttled += wait => Application.Current.Dispatcher.InvokeAsync(() =>
-            {
-                if (IsScanning && scan == _scan) ProgressText = L.F($"Microsoft'un arama sınırına ulaşıldı; tarama {wait.TotalSeconds:0} saniye sonra kendiliğinden sürecek…");
-            });
             try
             {
                 var progress = new Progress<(int Done, int Total, string Name)>(p =>
@@ -249,8 +246,55 @@ namespace Screwdriver.ViewModels
             catch (Exception ex) { Status = L.T("Tarama tamamlanamadı"); Notice = ex.Message; return; }
             finally { IsScanning = false; ProgressText = ""; UpdatesChanged(); }
 
-            await CheckWindowsUpdateAsync(service, scan);
+            await Task.WhenAll(CheckWindowsUpdateAsync(service, scan), CompleteScanAsync(service, scan));
         }
+
+        /// <summary>Kalan aramalar arka planda sürer; bulunanlar listeye eklenir, kullanıcının seçimine ve kurulumuna dokunulmaz.</summary>
+        private async Task CompleteScanAsync(ScanService service, CancellationTokenSource scan)
+        {
+            var results = _results;
+            try
+            {
+                await Task.Run(() => service.CompleteAsync(results, () => Application.Current?.Dispatcher.InvokeAsync(() => { if (scan == _scan) MergeResults(); }), scan.Token));
+            }
+            catch (OperationCanceledException) { }
+        }
+
+        private void MergeResults()
+        {
+            // Kurulum sürerken satırlar yerinden oynatılmaz; bitince eklenir.
+            if (IsInstalling) { _mergeAfterInstall = true; return; }
+            _mergeAfterInstall = false;
+            var groups = _results.Where(r => r.Status == DeviceStatus.UpdateAvailable && r.Update != null && !_settings.IgnoredUpdateIds.Contains(r.Update.Details.UpdateId))
+                .GroupBy(r => r.Update!.Details.UpdateId).ToDictionary(g => g.Key, g => g.ToList());
+            foreach (var row in Updates.Where(u => u.State.Length == 0 && !groups.ContainsKey(u.Update.Details.UpdateId)).ToList()) Updates.Remove(row);
+            foreach (var group in groups.Where(g => Updates.All(u => u.Update.Details.UpdateId != g.Key))) AddUpdate(group.Value, isSelected: false);
+            ShowDevices();
+            ShowStatus();
+            UpdatesChanged();
+        }
+
+        private void AddUpdate(IReadOnlyList<DeviceResult> group, bool isSelected)
+        {
+            var row = new UpdateRow(group);
+            row.IsSelected = row.IsOffered || isSelected;
+            row.PropertyChanged += OnRowChanged;
+            Updates.Add(row);
+        }
+
+        private void ShowStatus()
+        {
+            var listed = _results.Where(r => r.Status != DeviceStatus.NotChecked).ToList();
+            var failed = listed.Count(r => r.Status == DeviceStatus.Failed);
+            Status = L.F($"{listed.Count - Pending} aygıt denetlendi") + (failed > 0 ? L.F($", {failed} tanesine ulaşılamadı") : "") + $" · {DateTime.Now:HH:mm}";
+            Raise(nameof(BackgroundText));
+        }
+
+        private int Pending => _results.Count(r => r.Status == DeviceStatus.Pending);
+
+        /// <summary>Başlığın yanında, kullanıcıyı durdurmadan süren iş.</summary>
+        public string BackgroundText => IsScanning ? "" : Pending > 0 ? L.F($"  ·  {Pending} aygıt daha arka planda denetleniyor…")
+            : IsCheckingWindowsUpdate ? L.T("  ·  Windows Update de soruluyor, liste güncellenebilir…") : "";
 
         private async Task CheckWindowsUpdateAsync(ScanService service, CancellationTokenSource scan)
         {
@@ -275,17 +319,10 @@ namespace Screwdriver.ViewModels
                 .Where(r => r.Status == DeviceStatus.UpdateAvailable && r.Update != null && !_settings.IgnoredUpdateIds.Contains(r.Update.Details.UpdateId))
                 .GroupBy(r => r.Update!.Details.UpdateId)
                 .OrderByDescending(g => g.First().Update!.OfferedByWindowsUpdate).ThenBy(g => g.First().Device.Name))
-            {
-                var row = new UpdateRow(group.ToList());
-                row.IsSelected = row.IsOffered || selected.Contains(row.Update.Details.UpdateId);
-                row.PropertyChanged += OnRowChanged;
-                Updates.Add(row);
-            }
+                AddUpdate(group.ToList(), selected.Contains(group.Key));
 
             ShowDevices();
-            var listed = _results.Where(r => r.Status != DeviceStatus.NotChecked).ToList();
-            var failed = listed.Count(r => r.Status == DeviceStatus.Failed);
-            Status = L.F($"{listed.Count} aygıt denetlendi") + (failed > 0 ? L.F($", {failed} tanesine ulaşılamadı") : "") + $" · {DateTime.Now:HH:mm}";
+            ShowStatus();
             UpdatesChanged();
         }
 
@@ -336,6 +373,7 @@ namespace Screwdriver.ViewModels
             LoadHistory();
             UpdatesChanged();
             ShowNvidia();
+            if (_mergeAfterInstall) MergeResults();
             await LoadBackupSummaryAsync(); // Depodaki paketler de değişti.
         }
 
@@ -815,7 +853,7 @@ namespace Screwdriver.ViewModels
             System.Windows.Input.CommandManager.InvalidateRequerySuggested();
         }
 
-        private void BusyChanged() { Raise(nameof(IsBusy)); Raise(nameof(ShowProgress)); Raise(nameof(CanCancel)); UpdatesChanged(); }
+        private void BusyChanged() { Raise(nameof(IsBusy)); Raise(nameof(BackgroundText)); Raise(nameof(ShowProgress)); Raise(nameof(CanCancel)); UpdatesChanged(); }
 
         private void UpdatesChanged()
         {

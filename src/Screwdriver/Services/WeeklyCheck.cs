@@ -80,6 +80,7 @@ namespace Screwdriver.Services
             {
                 using var service = new ScanService();
                 var results = await service.ScanAsync(null, CancellationToken.None);
+                await service.CompleteAsync(results, () => { }, CancellationToken.None); // Bekleyen kimse yok; sınırda sabırla beklenir.
                 try { await service.ApplyWindowsUpdateAsync(results, CancellationToken.None); }
                 catch (Exception) { /* Katalog sonuçları tek başına da yeterli. */ }
 

@@ -11,19 +11,19 @@ namespace Screwdriver.Services
     {
         private const int MaxDetailsPerDevice = 6;
 
-        private readonly CatalogClient _catalog = new CatalogClient();
+        private readonly ICatalog _catalog;
         private readonly int _build = Environment.OSVersion.Version.Build;
 
-        public event Action<TimeSpan>? Throttled
-        {
-            add => _catalog.Throttled += value;
-            remove => _catalog.Throttled -= value;
-        }
+        public ScanService() : this(new CatalogClient()) { }
+        public ScanService(ICatalog catalog) => _catalog = catalog;
 
         public static string Architecture { get; } =
             (Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE") ?? "AMD64").ToUpperInvariant();
 
-        /// <summary>Tüm aygıtları katalogla karşılaştırır.</summary>
+        /// <summary>
+        /// Tüm aygıtları katalogla karşılaştırır. Aygıt başına yalnızca en verimli arama yapılır ve hiç beklenmez; eksik kalanları
+        /// <see cref="CompleteAsync"/> tamamlar.
+        /// </summary>
         public async Task<IReadOnlyList<DeviceResult>> ScanAsync(IProgress<(int Done, int Total, string Name)>? progress, CancellationToken ct)
         {
             var devices = await Task.Run(DeviceScanner.GetDevices, ct).ConfigureAwait(false);
@@ -62,38 +62,92 @@ namespace Screwdriver.Services
                 // Denetim sürerken kurulmuş paket yeniden önerilmesin.
                 foreach (var r in targets.Where(r => r.Device.DriverVersion != details.Version && UpdateMatcher.SupportsDevice(r.Device, details, Architecture)))
                 {
-                    var size = r.Update?.Details.UpdateId == offer.UpdateId ? r.Update.SizeBytes : 0;
-                    r.Update = new DriverUpdate { Details = details, OfferedByWindowsUpdate = true, SizeBytes = size };
-                    r.Status = DeviceStatus.UpdateAvailable;
+                    lock (r) // Arka plandaki katalog araması aynı aygıtı işliyor olabilir.
+                    {
+                        var size = r.Update?.Details.UpdateId == offer.UpdateId ? r.Update.SizeBytes : 0;
+                        r.Update = new DriverUpdate { Details = details, OfferedByWindowsUpdate = true, SizeBytes = size };
+                        r.Status = DeviceStatus.UpdateAvailable;
+                    }
                 }
             }
         }
 
-        private async Task<DeviceResult> CheckAsync(InstalledDevice device, CancellationToken ct)
+        /// <summary>İlk bakış: saklanan sonuçlar ve tek bir arama.</summary>
+        public async Task<DeviceResult> CheckAsync(InstalledDevice device, CancellationToken ct)
         {
             var result = new DeviceResult { Device = device };
             try
             {
-                var searches = await Task.WhenAll(UpdateMatcher.SearchIds(device).Select(id => _catalog.SearchAsync(id, ct))).ConfigureAwait(false);
-                var entries = searches.SelectMany(e => e).ToList();
-
-                foreach (var entry in UpdateMatcher.Shortlist(device, entries, _build).Take(MaxDetailsPerDevice))
+                var ids = UpdateMatcher.SearchIds(device);
+                var found = ids.Skip(1).Select(id => _catalog.Cached(id, allowOld: false)).ToList();
+                result.IsComplete = found.All(f => f != null);
+                if (ids.Count > 0)
                 {
-                    var details = await _catalog.GetDetailsAsync(entry.UpdateId, ct).ConfigureAwait(false);
-                    details.Version ??= entry.Version;
-                    if (!UpdateMatcher.IsUpgrade(device, details, Architecture)) continue;
-                    result.Update = new DriverUpdate { Details = details, SizeBytes = entry.SizeBytes };
-                    result.Status = DeviceStatus.UpdateAvailable;
-                    return result;
+                    try { found.Add(await _catalog.SearchAsync(ids[0], patient: false, ct).ConfigureAwait(false)); }
+                    catch (CatalogThrottledException)
+                    {
+                        // Önceki sonuç hiç sonuç olmamasından iyidir; yenisi arka planda alınır.
+                        result.IsComplete = false;
+                        if (_catalog.Cached(ids[0], allowOld: true) is not { } old) { result.Status = DeviceStatus.Pending; return result; }
+                        found.Add(old);
+                    }
                 }
-                result.Status = entries.Count == 0 ? DeviceStatus.NotInCatalog : DeviceStatus.UpToDate;
+                await EvaluateAsync(result, found.Where(f => f != null).SelectMany(f => f!).ToList(), ct).ConfigureAwait(false);
             }
-            catch (Exception ex) when (!ct.IsCancellationRequested)
-            {
-                result.Status = DeviceStatus.Failed;
-                result.Error = ex is TaskCanceledException ? L.T("Katalog zamanında yanıt vermedi.") : ex.Message;
-            }
+            catch (Exception ex) when (!ct.IsCancellationRequested) { Fail(result, ex); }
             return result;
+        }
+
+        /// <summary>
+        /// Kalan aramaları yapar; katalog sınır koyarsa bekler. Kullanıcıyı bekletmemek için arka planda çalıştırılmalıdır.
+        /// </summary>
+        /// <param name="changed">Bir aygıtın sonucu değiştiğinde çağrılır.</param>
+        public async Task CompleteAsync(IReadOnlyList<DeviceResult> results, Action changed, CancellationToken ct)
+        {
+            foreach (var r in results.Where(r => r.Status != DeviceStatus.NotChecked && r.Status != DeviceStatus.Failed && !r.IsComplete)
+                .OrderBy(r => r.Status == DeviceStatus.Pending ? 0 : 1).ToList())
+            {
+                var (status, update) = (r.Status, r.Update);
+                try
+                {
+                    var entries = new List<CatalogEntry>();
+                    foreach (var id in UpdateMatcher.SearchIds(r.Device)) entries.AddRange(await _catalog.SearchAsync(id, patient: true, ct).ConfigureAwait(false));
+                    // Windows Update'in bu bilgisayara özel seçimi katalogdan önceliklidir.
+                    if (r.Update?.OfferedByWindowsUpdate != true) await EvaluateAsync(r, entries, ct).ConfigureAwait(false);
+                    r.IsComplete = true;
+                }
+                // Daha önce bir sonucu olan aygıt, ek aramalar yapılamadı diye hatalı sayılmaz.
+                catch (Exception ex) when (!ct.IsCancellationRequested) { if (r.Status == DeviceStatus.Pending) Fail(r, ex); }
+                ct.ThrowIfCancellationRequested();
+                if (r.Status != status || r.Update?.Details.UpdateId != update?.Details.UpdateId) changed();
+            }
+        }
+
+        private async Task EvaluateAsync(DeviceResult result, IReadOnlyList<CatalogEntry> entries, CancellationToken ct)
+        {
+            DriverUpdate? update = null;
+            foreach (var entry in UpdateMatcher.Shortlist(result.Device, entries, _build).Take(MaxDetailsPerDevice))
+            {
+                var details = await _catalog.GetDetailsAsync(entry.UpdateId, ct).ConfigureAwait(false);
+                details.Version ??= entry.Version;
+                if (!UpdateMatcher.IsUpgrade(result.Device, details, Architecture)) continue;
+                update = new DriverUpdate { Details = details, SizeBytes = entry.SizeBytes };
+                break;
+            }
+            lock (result)
+            {
+                // Beklerken Windows Update öneri getirmiş ya da kullanıcı sürücüyü kurmuş olabilir.
+                if (result.Update?.OfferedByWindowsUpdate == true) return;
+                if (update != null && !UpdateMatcher.IsUpgrade(result.Device, update.Details, Architecture)) update = null;
+                result.Update = update;
+                result.Status = update != null ? DeviceStatus.UpdateAvailable : entries.Count == 0 ? DeviceStatus.NotInCatalog : DeviceStatus.UpToDate;
+            }
+        }
+
+        private static void Fail(DeviceResult result, Exception ex)
+        {
+            result.Status = DeviceStatus.Failed;
+            result.Error = ex is TaskCanceledException ? L.T("Katalog zamanında yanıt vermedi.") : ex.Message;
         }
 
         public void Dispose() => _catalog.Dispose();

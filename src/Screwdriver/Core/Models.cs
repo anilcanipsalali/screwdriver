@@ -71,7 +71,7 @@ namespace Screwdriver.Core
         public bool OfferedByWindowsUpdate { get; set; }
     }
 
-    public enum DeviceStatus { NotChecked, UpToDate, UpdateAvailable, NotInCatalog, Failed }
+    public enum DeviceStatus { NotChecked, UpToDate, UpdateAvailable, NotInCatalog, Failed, Pending }
 
     public sealed class DeviceResult
     {
@@ -79,6 +79,8 @@ namespace Screwdriver.Core
         public DeviceStatus Status { get; set; }
         public DriverUpdate? Update { get; set; }
         public string? Error { get; set; }
+        /// <summary>Bütün kimlikleri arandı mı? Değilse arka planda tamamlanır.</summary>
+        public bool IsComplete { get; set; }
 
         /// <summary>Kurulum ya da geri alma sonrasında aygıtın yeni durumunu işler.</summary>
         public void Refresh(InstalledDevice now, string architecture)

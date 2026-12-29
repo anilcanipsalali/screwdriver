@@ -65,12 +65,21 @@ namespace Screwdriver.Tests
 
         [Fact]
         public void Search_ids_skip_class_ids_and_ids_below_current_match() =>
-            Assert.Equal(new[] { @"PCI\VEN_8086&DEV_15F3&SUBSYS_87D21043", @"PCI\VEN_8086&DEV_15F3&REV_03" }, UpdateMatcher.SearchIds(Nic()));
+            Assert.Equal(new[] { @"PCI\VEN_8086&DEV_15F3&REV_03", @"PCI\VEN_8086&DEV_15F3&SUBSYS_87D21043" }, UpdateMatcher.SearchIds(Nic()));
 
         [Fact]
         public void Search_ids_keep_the_exact_id_the_current_driver_uses() =>
             Assert.Equal(new[] { @"PCI\VEN_8086&DEV_15F3&SUBSYS_87D21043&REV_03" },
                 UpdateMatcher.SearchIds(Nic(@"PCI\VEN_8086&DEV_15F3&SUBSYS_87D21043&REV_03")));
+
+        [Fact]
+        public void Id_the_current_driver_uses_is_searched_first_even_after_many_specific_ids()
+        {
+            var d = Nic(@"HDAUDIO\FUNC_01&VEN_10DE&DEV_009E");
+            d.HardwareIds = new[] { @"HDAUDIO\FUNC_01&VEN_10DE&DEV_009E&A_1", @"HDAUDIO\FUNC_01&VEN_10DE&DEV_009E&A_2", @"HDAUDIO\FUNC_01&VEN_10DE&DEV_009E&A_3", @"HDAUDIO\FUNC_01&VEN_10DE&DEV_009E&A_4", d.MatchingId };
+            Assert.Equal(d.MatchingId, UpdateMatcher.SearchIds(d)[0]);
+            Assert.Equal(4, UpdateMatcher.SearchIds(d).Count);
+        }
 
         [Fact]
         public void Search_ids_skip_vendor_only_ids()

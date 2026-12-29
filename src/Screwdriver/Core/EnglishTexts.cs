@@ -124,7 +124,6 @@ namespace Screwdriver.Core
             ["Kurmak istediklerinizi seçin"] = "Select what you want to install",
             ["{0} sürücü seçildi"] = "{0} [0:driver|drivers] selected",
             ["Aygıtlar okunuyor…"] = "Reading devices…",
-            ["Microsoft'un arama sınırına ulaşıldı; tarama {0:0} saniye sonra kendiliğinden sürecek…"] = "Microsoft's search limit was reached; the scan will continue by itself in {0:0} seconds…",
             ["{0} / {1} aygıt denetlendi"] = "{0} / {1} devices checked",
             ["Tarama iptal edildi"] = "Scan canceled",
             ["Tarama tamamlanamadı"] = "The scan could not be completed",
@@ -402,6 +401,11 @@ namespace Screwdriver.Core
             ["Yeni temalar: Kum, Gri, Gece mavisi ve Siyah. Vurgu renkleri yenilendi; İndigo ve Gri eklendi."] = "New themes: Sand, Gray, Midnight and Black. Accent colors were redesigned, with Indigo and Gray added.",
             ["Yedekleme, son yedek aldığınız klasörden başlar."] = "Backing up starts in the folder you last used.",
             ["Güncelle ve yeniden aç düğmesi, tarama sürerken de çalışır."] = "The Update and reopen button also works while a scan is running.",
+            ["Arka planda denetleniyor…"] = "Checking in the background…",
+            ["  ·  {0} aygıt daha arka planda denetleniyor…"] = "  ·  {0} more [0:device|devices] being checked in the background…",
+            ["Şimdilik yeni sürücü yok. Kalan aygıtlar arka planda denetleniyor; bulunan olursa burada görünür."] = "No new drivers so far. The remaining devices are being checked in the background; anything found will appear here.",
+            ["Tarama daha hızlı ve hiç bekletmiyor: sonuçlar hemen görünür, kalanlar arka planda tamamlanır."] = "Scanning is faster and never makes you wait: results appear right away and the rest is completed in the background.",
+            ["Microsoft'un arama sınırı yüzünden bazı aygıtlarda görünen \"Denetlenemedi\" düzeltildi."] = "Fixed \"Could not be checked\" appearing for some devices because of Microsoft's search limit.",
         };
     }
 }

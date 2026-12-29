@@ -87,7 +87,7 @@ Metinler kodda Türkçe yazılır (`L.T("…")`, `L.F($"…")`, XAML'de `{l:Loca
 - NVIDIA, AMD ve Intel ekran kartı sürücüleri kataloğa üretici sitesinden sonra gelir. NVIDIA için en yeni Game Ready sürümü ayrıca NVIDIA'nın arama servisinden sorulur ve indirme sayfası gösterilir; bu servis belgelenmemiştir, değişirse denetim sessizce sonuç vermez. Diğerleri için Tüm aygıtlar sekmesinde üretici sayfasına bağlantı vardır.
 - BIOS/donanım yazılımı ve üreticiye özel kurulum programları kapsam dışıdır.
 - Katalogda resmi bir API yoktur; Microsoft sayfa yapısını değiştirirse aygıtlar "Denetlenemedi" görünür ve `Core/CatalogParser.cs` güncellenmelidir.
-- Katalog çok sık aramayı birkaç dakika engeller. Uygulama istekleri aralıklı gönderir ve arama sonuçlarını 6 saat saklar.
+- Katalog çok sık aramayı birkaç dakika engeller. Uygulama önce aygıt başına tek arama yapar ve sonuçları gösterir; kalan aramaları arka planda, gerekirse bekleyerek tamamlar. Sonuçlar 6 saat, boş sonuçlar 7 gün saklanır; yenisi alınamazsa eskisi gösterilir.
 
 ## Gizlilik
 

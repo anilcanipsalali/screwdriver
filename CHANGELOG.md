@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0
+
+- Scanning no longer waits when the catalog limits searches: results appear right away and the rest is completed in the background.
+- About half as many searches are needed for the first results, and unchanged empty results are remembered for a week.
+- Fixed devices shown as "Could not be checked" only because the search limit was reached.
+
 ## 1.4.1
 
 - The *Update and reopen* button also works while a scan is running, and shows the download progress.

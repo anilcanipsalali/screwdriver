@@ -37,8 +37,7 @@
                     <TextBlock Text="Screwdriver" FontSize="22" FontWeight="SemiBold" />
                     <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                         <TextBlock Text="{Binding Status}" Foreground="{DynamicResource Muted}" />
-                        <TextBlock Text="{l:Localize '  ·  Windows Update de soruluyor, liste güncellenebilir…'}" Foreground="{DynamicResource Muted}"
-                                   Visibility="{Binding IsCheckingWindowsUpdate, Converter={StaticResource Visible}}" />
+                        <TextBlock Text="{Binding BackgroundText}" Foreground="{DynamicResource Muted}" />
                     </StackPanel>
                 </StackPanel>
             </DockPanel>

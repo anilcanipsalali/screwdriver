@@ -10,11 +10,15 @@ namespace Screwdriver.Services
 {
     /// <summary>
     /// Katalog kısa sürede çok arama yapanı birkaç dakika engelliyor. Başarılı aramalar bir süre saklanır;
-    /// böylece art arda taramalar sınıra takılmaz ve yarım kalan tarama kaldığı yerden sürer.
+    /// böylece art arda taramalar sınıra takılmaz. Süresi dolan sonuçlar da, yenisi alınamazsa gösterilmek üzere bir ay tutulur.
     /// </summary>
     public sealed class SearchCache
     {
         public static readonly TimeSpan Lifetime = TimeSpan.FromHours(6);
+        /// <summary>Aramaların yarısı hiç sonuç vermiyor ve bu çok seyrek değişiyor.</summary>
+        public static readonly TimeSpan EmptyLifetime = TimeSpan.FromDays(7);
+        private static readonly TimeSpan KeepFor = TimeSpan.FromDays(30);
+        private static readonly object Gate = new object();
         private readonly string _path;
         private readonly ConcurrentDictionary<string, Item> _items = new ConcurrentDictionary<string, Item>(StringComparer.OrdinalIgnoreCase);
 
@@ -39,10 +43,11 @@ namespace Screwdriver.Services
         {
             _path = path ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Screwdriver", "search-cache.json");
             foreach (var pair in Json.Read<Dictionary<string, Item>>(_path) ?? new Dictionary<string, Item>())
-                if (IsFresh(pair.Value)) _items[pair.Key] = pair.Value;
+                if (Age(pair.Value) < KeepFor) _items[pair.Key] = pair.Value;
         }
 
-        public IReadOnlyList<CatalogEntry>? Get(string id) => _items.TryGetValue(id, out var item) && IsFresh(item)
+        /// <param name="allowOld">Süresi dolmuş sonuç da olur.</param>
+        public IReadOnlyList<CatalogEntry>? Get(string id, bool allowOld = false) => _items.TryGetValue(id, out var item) && (allowOld || Age(item) < (item.Rows.Count == 0 ? EmptyLifetime : Lifetime))
             ? item.Rows.Select(r => new CatalogEntry
             {
                 UpdateId = r.UpdateId, Title = r.Title, Products = r.Products, Classification = r.Classification,
@@ -66,14 +71,17 @@ namespace Screwdriver.Services
         {
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-                Json.Write(_path, _items.ToDictionary(p => p.Key, p => p.Value));
+                lock (Gate)
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+                    Json.Write(_path, _items.ToDictionary(p => p.Key, p => p.Value));
+                }
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { /* Önbellek olmadan da çalışır. */ }
         }
 
-        private static bool IsFresh(Item item) =>
-            DateTime.TryParse(item.SavedAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var saved)
-            && saved <= DateTime.UtcNow && DateTime.UtcNow - saved < Lifetime;
+        private static TimeSpan Age(Item item) =>
+            DateTime.TryParse(item.SavedAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var saved) && saved <= DateTime.UtcNow
+                ? DateTime.UtcNow - saved : TimeSpan.MaxValue;
     }
 }

@@ -71,6 +71,7 @@ namespace Screwdriver
             {
                 using var service = new ScanService();
                 var results = await service.ScanAsync(null, CancellationToken.None);
+                await service.CompleteAsync(results, () => { }, CancellationToken.None);
                 var state = L.T("atlandı");
                 if (!skipWindowsUpdate)
                 {

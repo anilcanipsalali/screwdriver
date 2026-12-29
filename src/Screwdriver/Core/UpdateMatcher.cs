@@ -25,16 +25,19 @@ namespace Screwdriver.Core
         }
 
         /// <summary>
-        /// Katalogda aranacak kimlikler: kurulu sürücünün eşleştiğinden daha genel olanlar elenir. Katalogda arama
-        /// sınırı olduğu için paketlerde neredeyse hiç geçmeyen SUBSYS+REV birleşimi de, kurulu sürücü onu kullanmıyorsa atlanır.
+        /// Katalogda aranacak kimlikler, en verimlisi başta: paketler neredeyse her zaman kurulu sürücünün eşleştiği kimlikle
+        /// yayımlanır. Ardından daha özel olanlar gelir. Daha genel olanlar elenir; paketlerde hemen hiç geçmeyen SUBSYS+REV
+        /// birleşimi de, kurulu sürücü onu kullanmıyorsa aranmaz.
         /// </summary>
         public static IReadOnlyList<string> SearchIds(InstalledDevice d)
         {
+            bool Has(string id, string pattern) => Regex.IsMatch(id, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
             var limit = CurrentRank(d);
-            return d.RankedIds
-                .Where((id, i) => i <= limit && !IsGeneric(id) && (i == limit || !Regex.IsMatch(id, "&SUBSYS_.*&REV_", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .Take(4).ToList();
+            var ids = d.RankedIds.Where((id, i) => i <= limit && !IsGeneric(id) && (i == limit || !Has(id, "&SUBSYS_.*&REV_"))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (ids.Count == 0) return ids;
+            var primary = limit < int.MaxValue && !IsGeneric(d.RankedIds.ElementAt(limit)) ? ids[ids.Count - 1]
+                : ids.FirstOrDefault(id => !Has(id, "&(SUBSYS|REV)_")) ?? ids[ids.Count - 1];
+            return new[] { primary }.Concat(ids.Where(id => id != primary).Take(3)).ToList();
         }
 
         /// <summary>Ayrıntısına bakmaya değer satırlar, en iyiden başlayarak.</summary>

@@ -71,6 +71,7 @@ namespace Screwdriver.ViewModels
             DeviceStatus.UpToDate => L.T("Katalogda daha yenisi yok"),
             DeviceStatus.NotInCatalog => L.T("Katalogda bulunmuyor"),
             DeviceStatus.NotChecked => L.T("Windows güncel tutar"),
+            DeviceStatus.Pending => L.T("Arka planda denetleniyor…"),
             _ => L.T("Denetlenemedi"),
         };
 

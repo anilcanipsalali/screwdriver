@@ -10,6 +10,11 @@ namespace Screwdriver.Core
         /// <summary>Yeniden eskiye. Her yeni sürümde buraya ve CHANGELOG.md'ye bir bölüm eklenir; testler unutulanı yakalar.</summary>
         public static IReadOnlyList<(Version Version, IReadOnlyList<string> Items)> All => new (Version, IReadOnlyList<string>)[]
         {
+            (new Version(1, 5, 0), new[]
+            {
+                L.T("Tarama daha hızlı ve hiç bekletmiyor: sonuçlar hemen görünür, kalanlar arka planda tamamlanır."),
+                L.T("Microsoft'un arama sınırı yüzünden bazı aygıtlarda görünen \"Denetlenemedi\" düzeltildi."),
+            }),
             (new Version(1, 4, 1), new[]
             {
                 L.T("Güncelle ve yeniden aç düğmesi, tarama sürerken de çalışır."),
