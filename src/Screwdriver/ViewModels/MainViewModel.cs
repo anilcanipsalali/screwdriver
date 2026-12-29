@@ -28,7 +28,10 @@ namespace Screwdriver.ViewModels
         private bool _isCleanupListOpen;
         private int _newChanges;
         private AppRelease? _appRelease;
-        private string _appCheckText = "";
+        private string _appCheckText = "", _query = "", _copyDone = "";
+        private Sheet? _sheet;
+        private IReadOnlyList<DriverPackage> _store = Array.Empty<DriverPackage>();
+        private readonly Queue<string> _messages = new Queue<string>();
 
         public MainViewModel(Settings settings)
         {
@@ -54,6 +57,11 @@ namespace Screwdriver.ViewModels
             UpdateAppCommand = new Command(_ => _ = UpdateAppAsync(), () => !IsBusy);
             CheckAppCommand = new Command(_ => _ = CheckAppAsync(manual: true), () => !IsBusy);
             SkipAppCommand = new Command(_ => { AddIgnored(AppKey(_appRelease!)); ShowApp(null); });
+            ShowDetailsCommand = new Command(row => ShowDetails(((DeviceRow)row!).Result));
+            ShowProblemReportCommand = new Command(_ => Sheet = new ReportSheet(ProblemReport.Create(_results, Firmware, _settings, _messages.ToList())));
+            CloseSheetCommand = new Command(_ => Sheet = null);
+            CopySheetCommand = new Command(_ => CopySheet());
+            ClearSearchCommand = new Command(_ => SearchQuery = "");
             RestartWindowsCommand = new Command(_ => RestartWindows(), () => !IsBusy);
             OpenFolderCommand = new Command(path => OpenFolder((string)path!));
             LoadHistory();
@@ -85,6 +93,11 @@ namespace Screwdriver.ViewModels
         public Command CheckAppCommand { get; }
         public Command SkipAppCommand { get; }
         public Command RestartWindowsCommand { get; }
+        public Command ShowDetailsCommand { get; }
+        public Command ShowProblemReportCommand { get; }
+        public Command CloseSheetCommand { get; }
+        public Command CopySheetCommand { get; }
+        public Command ClearSearchCommand { get; }
         public Command IgnoreNvidiaCommand { get; }
         public Command CleanupCommand { get; }
         public Command ToggleCleanupListCommand { get; }
@@ -93,9 +106,35 @@ namespace Screwdriver.ViewModels
         public string Status { get => _status; private set => Set(ref _status, value); }
         public string ProgressText { get => _progressText; private set => Set(ref _progressText, value); }
         public double Progress { get => _progress; private set => Set(ref _progress, value); }
-        public string Notice { get => _notice; private set => Set(ref _notice, value); }
+        public string Notice
+        {
+            get => _notice;
+            private set
+            {
+                if (!Set(ref _notice, value) || value.Length == 0) return;
+                _messages.Enqueue($"{DateTime.Now:HH:mm:ss} {value}"); // Sorun raporu için; diske yazılmaz.
+                if (_messages.Count > 20) _messages.Dequeue();
+            }
+        }
         /// <summary>Açık sonuç ekranı; yoksa null.</summary>
-        public ResultReport? Report { get => _report; private set => Set(ref _report, value); }
+        public ResultReport? Report { get => _report; private set { if (Set(ref _report, value)) Raise(nameof(IsOverlayOpen)); } }
+        /// <summary>Açık bilgi sayfası; yoksa null.</summary>
+        public Sheet? Sheet { get => _sheet; private set { CopyDone = ""; if (Set(ref _sheet, value)) Raise(nameof(IsOverlayOpen)); } }
+        public bool IsOverlayOpen => _report != null || _sheet != null;
+        public string CopyDone { get => _copyDone; private set => Set(ref _copyDone, value); }
+
+        public FirmwareInfo Firmware { get; } = FirmwareInfo.Read();
+        public string FirmwareText => $"BIOS {Firmware.Version}" + (Firmware.Date == null ? "" : $"  ·  {Firmware.Date:d MMMM yyyy}");
+        public bool HasFirmware => Firmware.Version.Length > 0 && !IsSearching;
+
+        /// <summary>Arama yapılırken Windows'la gelen sürücüler de listelenir.</summary>
+        public string SearchQuery
+        {
+            get => _query;
+            set { if (Set(ref _query, value)) { Raise(nameof(IsSearching)); Raise(nameof(HasFirmware)); ShowDevices(); } }
+        }
+        public bool IsSearching => _query.Trim().Length > 0;
+        public bool HasNoMatches => IsSearching && Devices.Count == 0;
         public bool IsScanning { get => _isScanning; private set { if (Set(ref _isScanning, value)) BusyChanged(); } }
         public bool IsInstalling { get => _isInstalling; private set { if (Set(ref _isInstalling, value)) BusyChanged(); } }
         public bool IsBackingUp { get => _isBackingUp; private set { if (Set(ref _isBackingUp, value)) BusyChanged(); } }
@@ -109,7 +148,7 @@ namespace Screwdriver.ViewModels
         public bool HasCleanup => CleanupRows.Count > 0;
         public bool IsCleanupListOpen => _isCleanupListOpen;
         public string CleanupListText => _isCleanupListOpen ? L.T("Listeyi gizle") : L.T("Listeyi göster");
-        public bool HasProblems => Problems.Count > 0;
+        public bool ShowProblems => Problems.Count > 0 && !IsSearching;
         public string DevicesTab => Problems.Count > 0 ? L.F($"Tüm aygıtlar ({Problems.Count} sorun)") : L.T("Tüm aygıtlar");
 
         /// <summary>Yedeğe girecek paketlerin sayısı ve boyutu.</summary>
@@ -124,8 +163,9 @@ namespace Screwdriver.ViewModels
         public string HistoryTab => _newChanges > 0 ? L.F($"Geçmiş ({_newChanges} yeni)") : L.T("Geçmiş");
         public bool HasScanned => _hasScanned;
         public bool HasAppUpdate => _appRelease != null;
-        public bool CanInstallApp => _appRelease?.Url.Length > 0;
-        public string AppUpdateText => _appRelease == null ? "" : L.F($"Screwdriver {_appRelease.Version} yayımlandı.");
+        private static readonly bool ManagedByWinget = AppUpdater.IsManagedByWinget(System.Reflection.Assembly.GetExecutingAssembly().Location);
+        public bool CanInstallApp => _appRelease?.Url.Length > 0 && !ManagedByWinget;
+        public string AppUpdateText => _appRelease == null ? "" : L.F($"Screwdriver {_appRelease.Version} yayımlandı.") + (ManagedByWinget ? " winget upgrade Screwdriver" : "");
         public string AppPage => _appRelease?.Page ?? AppUpdater.Repository;
         public string AppCheckText { get => _appCheckText; private set => Set(ref _appCheckText, value); }
         public bool HasIgnored => _settings.IgnoredUpdateIds.Count > 0;
@@ -236,12 +276,14 @@ namespace Screwdriver.ViewModels
         {
             Problems.Clear();
             foreach (var r in _results.Where(r => ProblemRow.Applies(r.Device)).OrderBy(r => r.Device.Name)) Problems.Add(new ProblemRow(r));
-            Raise(nameof(HasProblems));
+            Raise(nameof(ShowProblems));
             Raise(nameof(DevicesTab));
 
             Devices.Clear();
-            foreach (var r in _results.Where(r => r.Status != DeviceStatus.NotChecked).OrderBy(r => r.Status == DeviceStatus.UpdateAvailable ? 0 : r.Status == DeviceStatus.Failed ? 1 : 2).ThenBy(r => r.Device.Name))
+            foreach (var r in _results.Where(r => IsSearching ? DeviceRow.Matches(r, _query) : r.Status != DeviceStatus.NotChecked)
+                .OrderBy(r => r.Status switch { DeviceStatus.UpdateAvailable => 0, DeviceStatus.Failed => 1, DeviceStatus.NotChecked => 3, _ => 2 }).ThenBy(r => r.Device.Name))
                 Devices.Add(new DeviceRow(r));
+            Raise(nameof(HasNoMatches));
         }
 
         private async Task CheckNvidiaAsync()
@@ -391,6 +433,7 @@ namespace Screwdriver.ViewModels
             try
             {
                 var store = await Task.Run(() => BackupService.GetStoreAsync(CancellationToken.None));
+                _store = store;
                 var packages = DriverPackage.ForBackup(store);
                 BackupSummary = L.F($"{packages.Count} sürücü paketi · yaklaşık {UpdateRow.SizeText(packages.Sum(p => p.SizeBytes))}");
                 ShowCleanup(store);
@@ -630,6 +673,16 @@ namespace Screwdriver.ViewModels
         {
             _newChanges = 0;
             Raise(nameof(HistoryTab));
+        }
+
+        private void ShowDetails(DeviceResult result) =>
+            Sheet = new DeviceDetails(result, _store.FirstOrDefault(p => p.InfName.Equals(result.Device.InfName, StringComparison.OrdinalIgnoreCase)), HistoryRows);
+
+        private void CopySheet()
+        {
+            try { Clipboard.SetText(Sheet!.CopyText); CopyDone = L.T("Kopyalandı"); }
+            // Pano o an başka bir programın elinde olabilir.
+            catch (System.Runtime.InteropServices.ExternalException) { CopyDone = L.T("Kopyalanamadı, yeniden deneyin"); }
         }
 
         /// <summary>Pencere kapanırken süren taramayı bırakır.</summary>

@@ -105,6 +105,9 @@ namespace Screwdriver.Services
             finally { if (File.Exists(next)) File.Delete(next); }
         }
 
+        /// <summary>winget ile kurulan kopyayı winget günceller; dosyayı kendimiz değiştirirsek winget onu bozulmuş sayar.</summary>
+        public static bool IsManagedByWinget(string exe) => exe.IndexOf(@"\WinGet\", StringComparison.OrdinalIgnoreCase) >= 0;
+
         /// <summary>Windows çalışan bir .exe'nin silinmesine izin vermez ama adının değişmesine verir.</summary>
         public static void Swap(string exe, string next)
         {

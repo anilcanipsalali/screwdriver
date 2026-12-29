@@ -54,22 +54,31 @@ namespace Screwdriver.ViewModels
     {
         public DeviceRow(DeviceResult r)
         {
+            Result = r;
             Name = r.Device.Name;
             Icon = DeviceClasses.Icon(r.Device.DeviceClass);
             Source = string.Join(" · ", new[] { DeviceClasses.Label(r.Device.DeviceClass), r.Device.Provider }.Where(s => s.Length > 0));
             Version = r.Device.HasDriver ? $"{r.Device.DriverVersion}  ·  {r.Device.DriverDate:dd.MM.yyyy}" : L.T("Sürücü yok");
             Tone = r.Status == DeviceStatus.UpdateAvailable ? "accent" : r.Status == DeviceStatus.Failed ? "bad" : "muted";
-            Status = r.Status switch
-            {
-                DeviceStatus.UpdateAvailable => L.T("Güncelleme var"),
-                DeviceStatus.UpToDate => L.T("Katalogda daha yenisi yok"),
-                DeviceStatus.NotInCatalog => L.T("Katalogda bulunmuyor"),
-                _ => L.T("Denetlenemedi"),
-            };
+            Status = StatusText(r.Status);
             Tip = r.Error;
             (VendorName, VendorUrl) = DeviceClasses.VendorPage(r.Device);
         }
 
+        public static string StatusText(DeviceStatus status) => status switch
+        {
+            DeviceStatus.UpdateAvailable => L.T("Güncelleme var"),
+            DeviceStatus.UpToDate => L.T("Katalogda daha yenisi yok"),
+            DeviceStatus.NotInCatalog => L.T("Katalogda bulunmuyor"),
+            DeviceStatus.NotChecked => L.T("Windows güncel tutar"),
+            _ => L.T("Denetlenemedi"),
+        };
+
+        /// <summary>Arama kutusunun baktığı metin.</summary>
+        public static bool Matches(DeviceResult r, string query) =>
+            SearchText.Matches($"{r.Device.Name} {r.Device.Provider} {DeviceClasses.Label(r.Device.DeviceClass)} {r.Device.InfName}", query);
+
+        public DeviceResult Result { get; }
         public string Name { get; }
         public string Icon { get; }
         public string Source { get; }

@@ -86,7 +86,7 @@ namespace Screwdriver.ViewModels
         public IReadOnlyList<Choice> Accents { get; }
         public IReadOnlyList<Choice> Days { get; }
         public IReadOnlyList<Choice> Hours { get; }
-        public string About { get; } = L.F($"Screwdriver {Assembly.GetExecutingAssembly().GetName().Version.ToString(2)} · Reklamsız, hesapsız, telemetrisiz.");
+        public string About { get; } = L.F($"Screwdriver {Assembly.GetExecutingAssembly().GetName().Version.ToString(2)} · Reklamsız, hesapsız, telemetrisiz. · GPL-3.0");
 
         public bool ScanOnStart
         {

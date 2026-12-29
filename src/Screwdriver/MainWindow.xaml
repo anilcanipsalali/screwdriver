@@ -13,7 +13,7 @@
                 <Style TargetType="Grid">
                     <Setter Property="IsEnabled" Value="False" />
                     <Style.Triggers>
-                        <DataTrigger Binding="{Binding Report}" Value="{x:Null}"><Setter Property="IsEnabled" Value="True" /></DataTrigger>
+                        <DataTrigger Binding="{Binding IsOverlayOpen}" Value="False"><Setter Property="IsEnabled" Value="True" /></DataTrigger>
                     </Style.Triggers>
                 </Style>
             </Grid.Style>
@@ -191,7 +191,31 @@
             <ScrollViewer Grid.Row="4" VerticalScrollBarVisibility="Auto" Focusable="False"
                           Visibility="{Binding IsChecked, ElementName=DevicesTab, Converter={StaticResource Visible}}">
                 <StackPanel>
-                    <StackPanel Visibility="{Binding HasProblems, Converter={StaticResource Visible}}" Margin="0,0,0,16">
+                    <Grid Margin="0,0,8,12">
+                        <TextBox x:Name="SearchBox" Style="{StaticResource SearchBox}" Tag="{l:Localize 'Aygıt ara (Windows\'la gelenler dahil)'}" AutomationProperties.Name="{l:Localize 'Aygıt ara (Windows\'la gelenler dahil)'}"
+                                 Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged, Delay=150}" />
+                        <Button Style="{StaticResource Link}" Content="{l:Localize 'Temizle'}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0"
+                                Command="{Binding ClearSearchCommand}" Visibility="{Binding IsSearching, Converter={StaticResource Visible}}" />
+                    </Grid>
+                    <TextBlock Text="{l:Localize 'Eşleşen aygıt yok.'}" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center" Margin="0,40,0,0"
+                               Visibility="{Binding HasNoMatches, Converter={StaticResource Visible}}" />
+                    <Border Style="{StaticResource Card}" Visibility="{Binding HasFirmware, Converter={StaticResource Visible}}" Margin="0,0,8,16">
+                        <DockPanel>
+                            <TextBlock Text="&#xE964;" Style="{StaticResource RowIcon}" />
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Link}" Content="{l:Localize 'Üreticinin sayfası'}" VerticalAlignment="Center" CommandParameter="{Binding Firmware.SupportUrl}"
+                                    Command="{Binding OpenUrlCommand}">
+                                <Button.IsEnabled>
+                                    <Binding Path="Firmware.SupportUrl" Converter="{x:Static l:NotNull.Converter}" />
+                                </Button.IsEnabled>
+                            </Button>
+                            <StackPanel Margin="0,0,24,0">
+                                <TextBlock Text="{Binding Firmware.Model}" Style="{StaticResource Name}" />
+                                <TextBlock Text="{Binding FirmwareText}" Style="{StaticResource Sub}" Foreground="{DynamicResource Text}" />
+                                <TextBlock Text="{l:Localize 'Yeni sürüm olup olmadığı üreticinin sayfasında yazar. BIOS\'u bir sorun ya da yeni donanım gerektirmedikçe güncellemeyin.'}" Style="{StaticResource Sub}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <StackPanel Visibility="{Binding ShowProblems, Converter={StaticResource Visible}}" Margin="0,0,0,16">
                         <DockPanel Margin="0,0,8,8">
                             <Button DockPanel.Dock="Right" Style="{StaticResource Link}" Content="{l:Localize 'Aygıt Yöneticisi\'ni aç'}" Command="{Binding OpenDeviceManagerCommand}" />
                             <TextBlock Text="{l:Localize 'Sorunlu aygıtlar'}" Style="{StaticResource Section}" Margin="0" VerticalAlignment="Center" />
@@ -215,12 +239,21 @@
                         </ItemsControl>
                         <TextBlock Text="{l:Localize 'Diğer aygıtlar'}" Style="{StaticResource Section}" Margin="0,8,0,0" />
                     </StackPanel>
-                    <TextBlock Style="{StaticResource Sub}" Margin="0,0,8,12" TextWrapping="Wrap"
-                               Text="{l:Localize 'Windows\'la birlikte gelen Microsoft sürücüleri ve sanal aygıtlar listelenmez; onları Windows Update güncel tutar.'}" />
+                    <TextBlock Margin="0,0,8,12" TextWrapping="Wrap"
+                               Text="{l:Localize 'Windows\'la birlikte gelen Microsoft sürücüleri ve sanal aygıtlar listelenmez; onları Windows Update güncel tutar.'}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource Sub}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsSearching}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
                     <ItemsControl ItemsSource="{Binding Devices}" IsTabStop="False">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate DataType="{x:Type vm:DeviceRow}">
-                                <Border Style="{StaticResource Card}">
+                                <Button Style="{StaticResource CardButton}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Name}"
+                                        Command="{Binding DataContext.ShowDetailsCommand, RelativeSource={RelativeSource AncestorType=Window}}">
                                     <DockPanel ToolTip="{Binding Tip}">
                                         <TextBlock Text="{Binding Icon}" Style="{StaticResource RowIcon}" />
                                         <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Width="190">
@@ -252,7 +285,7 @@
                                             <TextBlock Text="{Binding Source}" Style="{StaticResource Sub}" />
                                         </StackPanel>
                                     </DockPanel>
-                                </Border>
+                                </Button>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
@@ -498,6 +531,14 @@
                                 <Button Style="{StaticResource Link}" Content="{l:Localize 'Şimdi denetle'}" Command="{Binding DataContext.CheckAppCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
                                 <TextBlock Text="{Binding DataContext.AppCheckText, RelativeSource={RelativeSource AncestorType=Window}}" Style="{StaticResource Sub}" Margin="8,0,0,0" VerticalAlignment="Center" />
                             </StackPanel>
+                            <Border Style="{StaticResource Rule}" />
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="{l:Localize 'Raporu göster'}" VerticalAlignment="Center" Command="{Binding DataContext.ShowProblemReportCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                                    <TextBlock Text="{l:Localize 'Sorun raporu'}" Style="{StaticResource Name}" />
+                                    <TextBlock Text="{l:Localize 'Hata bildirirken paylaşabileceğiniz bir özet hazırlar. Siz paylaşmadıkça hiçbir yere gönderilmez.'}" Style="{StaticResource Sub}" TextWrapping="Wrap" LineHeight="18" />
+                                </StackPanel>
+                            </DockPanel>
                         </StackPanel>
                     </Border>
                     <TextBlock Text="{Binding About}" Style="{StaticResource Sub}" Margin="4,10,0,8" />
@@ -515,6 +556,93 @@
                     <CheckBox Content="{l:Localize 'Önce geri yükleme noktası oluştur'}" IsChecked="{Binding Preferences.CreateRestorePoint}" VerticalAlignment="Center" />
                 </DockPanel>
             </StackPanel>
+        </Grid>
+
+        <!-- Bilgi sayfası: aygıt ayrıntıları ya da sorun raporu -->
+        <Grid Background="{DynamicResource Scrim}" IsVisibleChanged="FocusSheetButton">
+            <Grid.Style>
+                <Style TargetType="Grid">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Sheet}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Style>
+            <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="12"
+                    Padding="28,24" Margin="32" MaxWidth="680" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <DockPanel Width="620">
+                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,16">
+                        <TextBlock Text="{Binding Sheet.Title}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Sheet.Subtitle}" TextWrapping="Wrap">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource Sub}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Sheet.Subtitle}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+                    <DockPanel DockPanel.Dock="Bottom" Margin="0,18,0,0">
+                        <Button x:Name="CloseSheetButton" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="{l:Localize 'Kapat'}" Padding="22,10" IsCancel="True" Command="{Binding CloseSheetCommand}" />
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="{Binding Sheet.CopyLabel}" Margin="0,0,8,0" Command="{Binding CopySheetCommand}" Visibility="{Binding Sheet.CanCopy, Converter={StaticResource Visible}, FallbackValue=Collapsed}" />
+                            <Button Content="{Binding Sheet.LinkLabel}" Command="{Binding OpenUrlCommand}" CommandParameter="{Binding Sheet.LinkUrl}" Visibility="{Binding Sheet.HasLink, Converter={StaticResource Visible}, FallbackValue=Collapsed}" />
+                            <TextBlock Text="{Binding CopyDone}" Foreground="{DynamicResource Good}" VerticalAlignment="Center" Margin="14,0,0,0" />
+                        </StackPanel>
+                    </DockPanel>
+                    <ContentControl Content="{Binding Sheet}" IsTabStop="False">
+                        <ContentControl.Resources>
+                            <DataTemplate DataType="{x:Type vm:DeviceDetails}">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                                    <StackPanel Margin="0,0,8,0">
+                                        <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Margin="0,0,0,12">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{DynamicResource Good}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding HasProblem}" Value="True"><Setter Property="Foreground" Value="{DynamicResource Bad}" /></DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <ItemsControl ItemsSource="{Binding Fields}" IsTabStop="False">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel Margin="0,4">
+                                                        <TextBlock Text="{Binding Key}" Width="170" Foreground="{DynamicResource Muted}" />
+                                                        <TextBox Text="{Binding Value, Mode=OneWay}" Style="{StaticResource ReadOnlyText}" />
+                                                    </DockPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <DockPanel Margin="0,4">
+                                            <TextBlock Text="{l:Localize 'Donanım kimliği'}" Width="170" Foreground="{DynamicResource Muted}" />
+                                            <TextBox Text="{Binding HardwareId, Mode=OneWay}" Style="{StaticResource ReadOnlyText}" />
+                                        </DockPanel>
+                                        <StackPanel Visibility="{Binding HasHistory, Converter={StaticResource Visible}}">
+                                            <TextBlock Text="{l:Localize 'Bu aygıtın geçmişi'}" Style="{StaticResource Section}" Margin="0,16,0,4" />
+                                            <ItemsControl ItemsSource="{Binding History}" IsTabStop="False">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Margin="0,4" TextWrapping="Wrap"><Run Text="{Binding Change, Mode=OneWay}" /><Run Text="   " /><Run Text="{Binding When, Mode=OneWay}" Foreground="{DynamicResource Muted}" /></TextBlock>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </DataTemplate>
+                            <DataTemplate DataType="{x:Type vm:ReportSheet}">
+                                <Border Background="{DynamicResource Bg}" CornerRadius="8" Padding="14,12">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                                        <TextBox Text="{Binding CopyText, Mode=OneWay}" Style="{StaticResource ReadOnlyText}" FontFamily="Cascadia Mono, Consolas" FontSize="12" />
+                                    </ScrollViewer>
+                                </Border>
+                            </DataTemplate>
+                        </ContentControl.Resources>
+                    </ContentControl>
+                </DockPanel>
+            </Border>
         </Grid>
 
         <!-- Sonuç ekranı -->

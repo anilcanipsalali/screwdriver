@@ -1,85 +1,58 @@
 # Screwdriver
 
-[![Tests](https://github.com/anilcanipsalali/screwdriver/actions/workflows/tests.yml/badge.svg)](https://github.com/anilcanipsalali/screwdriver/actions/workflows/tests.yml)
+[![Tests](https://github.com/anilcanipsalali/screwdriver/actions/workflows/tests.yml/badge.svg)](https://github.com/anilcanipsalali/screwdriver/actions/workflows/tests.yml) · [Türkçe](README.tr.md)
 
-> **English:** A small, ad-free Windows app that finds driver updates in the Microsoft Update Catalog and Windows Update, installs them after you approve, checks that the device still works, and can roll back, back up, restore and clean up drivers. The interface is available in English and Turkish.
+A small, ad-free driver updater for Windows. It finds newer drivers in Microsoft's own sources, installs them only after you approve, and checks that the device still works.
 
-Windows sürücülerini Microsoft'un kendi kaynaklarından güncelleyen, reklamsız ve küçük bir masaüstü uygulaması. Arka planda çalışan hizmeti, başlangıç kaydı, hesabı ya da telemetrisi yoktur; istenirse açılan haftalık denetim yalnızca çalıştığı sürece bellektedir.
+No ads, no account, no telemetry, no background service. The interface is available in English and Turkish.
 
-## Nasıl çalışır?
+## Download
 
-1. Takılı aygıtlar ve kurulu sürücüleri okunur (yönetici izni gerekmez).
-2. Üretici sürücüsü kullanan ve sürücüsü eksik aygıtlar [Microsoft Update Catalog](https://www.catalog.update.microsoft.com/) üzerinde aranır.
-3. Windows Update'in bu bilgisayara özel önerileri de sorulur. Bunlar listede işaretli gelir; yalnızca katalogda bulunanları siz seçersiniz.
-4. Kurulumda tek bir yönetici izni istenir. Paket Microsoft'tan indirilir, SHA-256 özeti doğrulanır, istenirse geri yükleme noktası oluşturulur ve sürücü `pnputil` ile kurulur. İmza denetimini Windows yapar.
-5. Kurulumdan sonra aygıtın çalıştığına bakılır: sorun kodu birkaç saniye izlenir, aygıta toparlanması için 30 saniyeye kadar süre tanınır. Aygıt sorun bildirirse sonuç ekranı önceki sürücüye dönmeyi önerir. Sonradan çıkan sorunlar her taramada yakalanır. Windows'un fark etmediği sorunlar (ör. ses gelmemesi) görülemez.
-6. Kurulum bitince sonuç ekranı hangi sürücülerin kurulduğunu, hangilerinin neden kurulamadığını gösterir. Kurulanlar listeden çıkar.
-7. Geçmiş sekmesinden önceki sürücüye dönülebilir. Güncellenen sürücünün eskisi önceden `C:\ProgramData\Screwdriver\backups` altına yedeklenir; aygıt başına son iki yedek tutulur.
+Get `Screwdriver.exe` from the [latest release](https://github.com/anilcanipsalali/screwdriver/releases/latest) and run it; there is no installer. Requires 64-bit Windows 10 (2004) or Windows 11.
 
-## Yedekleme
+The file is not digitally signed yet, so Windows may show a SmartScreen warning the first time. You can compare its SHA-256 hash with the one shown on the release page.
 
-Yedek ve temizlik sekmesi, üretici sürücülerini seçilen klasöre `pnputil /export-driver` ile çıkarır (yönetici izni gerekmez). Kullanılan tüm paketler ile takılı olmayan aygıtların en yeni paketi alınır; aynı paketin eski kopyaları ve Windows'la gelen Microsoft paketleri alınmaz. Uygulamanın kendisi de yedeğe konur, böylece format sonrasında internet olmadan geri yüklenebilir. Yedek, uygulama olmadan da Aygıt Yöneticisi'nin "Sürücüyü güncelleştir" seçeneğiyle kullanılabilir.
+## What it does
 
-Geri yükleme yönetici izni ister ve aygıtta daha yeni bir sürücü varsa onu değiştirmez.
+- **Updates drivers** from the [Microsoft Update Catalog](https://www.catalog.update.microsoft.com/) and Windows Update. A package is offered only if it fits the device, the Windows version and the architecture, and is newer than what is installed.
+- **Checks the device after installing.** If Windows reports a problem, it offers to go back to the previous driver, which was backed up first.
+- **Shows devices with problems** and the first thing to try.
+- **Backs up and restores** manufacturer drivers, for example before formatting. Restoring needs no internet.
+- **Cleans up** old driver packages that were replaced by newer ones and are not in use.
+- **Logs driver changes** made by other programs, with the time and, when Windows recorded it, the program.
+- **Tells you about new NVIDIA drivers** and links to the download page; it does not install them.
+- **Shows the BIOS version** with a link to the manufacturer. It never updates the BIOS.
+- **Optional weekly check** that runs without a window and notifies you only when there is something new.
 
-Bir paket ancak mimarisi ve Windows sürümü uyuyorsa, aygıtı kurulu sürücü kadar özel bir kimlikle destekliyorsa, sürümü daha yeni ve tarihi daha eski değilse önerilir.
+## What it changes on your computer
 
-## Değişiklik günlüğü
+Scanning changes nothing and needs no administrator rights. Installing, rolling back, restoring and cleaning up are done only when you ask, and Windows shows an administrator prompt each time. Drivers are installed with Windows' own `pnputil`; signature checks are never turned off, and a restore point is created first unless you turn that off.
 
-Geçmiş sekmesi, bu uygulamayla yapılanların yanında başka programların değiştirdiği sürücüleri de gösterir. Her taramada sürücülerin sürümü bir öncekiyle karşılaştırılır; değişikliğin zamanı Windows'un aygıt kaydından, yapan program `setupapi.dev.log` dosyasından okunur ve bulunamazsa boş kalır. Windows'la gelen sürücüler listelenmez. Kayıtlar yalnızca bu bilgisayardadır.
+Two settings add something to Windows, and both are off by default: the weekly check adds a scheduled task named `ScrewdriverWeeklyCheck`, and *Show in Start menu* adds a shortcut.
 
-## Sorunlu aygıtlar
+## Uninstall
 
-Windows'un sorun bildirdiği aygıtlar Tüm aygıtlar sekmesinin başında, nedeni ve denenecek ilk adımla birlikte listelenir.
+1. In Settings, turn off *Weekly check* and *Show in Start menu*.
+2. Delete `Screwdriver.exe` (or run `winget uninstall Screwdriver` if you installed it with winget).
+3. To remove its data as well, delete `%LOCALAPPDATA%\Screwdriver` and `C:\ProgramData\Screwdriver`. The second folder holds automatic backups of replaced drivers.
 
-## Eski sürücü temizliği
+Drivers you installed stay in place.
 
-Yedek ve temizlik sekmesi, hiçbir aygıtın kullanmadığı ve aynı paketin daha yenisi bulunan sürücü paketlerini `pnputil /delete-driver` ile siler (`/force` kullanılmaz). Tek kopya olan paketler ve Geçmiş'ten geri dönmek için gereken, otomatik yedeği olmayan sürücüler listelenmez.
+## Privacy policy
 
-## Haftalık denetim
+See [PRIVACY.md](PRIVACY.md). In short: only hardware model IDs are sent to Microsoft, only the graphics card model number to NVIDIA, and only a version check to GitHub.
 
-Ayarlar sekmesindedir ve varsayılan olarak kapalıdır. Açılınca Görev Zamanlayıcı'da `ScrewdriverWeeklyCheck` görevi oluşur: uygulama seçilen gün ve saatte (varsayılan pazartesi 12.00; bilgisayar kapalıysa açıldıktan sonra) penceresiz ve yönetici izni olmadan çalışır, tarar ve kapanır. Yalnızca yeni sürücü varsa bildirim gösterir, hiçbir şeyi kendiliğinden kurmaz. Yoksayılan paketler için bildirim gelmez. Kapatınca görev ve bildirim için gereken kayıt defteri anahtarları silinir.
+## Code signing policy
 
-## Ayarlar
+See [CODE_SIGNING.md](CODE_SIGNING.md). Releases are built by GitHub Actions from this repository. They are not signed yet.
 
-Dil (Türkçe, İngilizce), tema (Windows ile aynı, açık, koyu), vurgu rengi, açılışta tarama, NVIDIA denetimi, haftalık denetim, geri yükleme noktası, Başlat menüsü kısayolu ve uygulama güncellemeleri. Ayarlar `%LOCALAPPDATA%\Screwdriver\settings.json` dosyasında tutulur.
+## Reporting a problem
 
-Uygulamanın önceki adı DriverUpdater idi; o adla kaydedilen ayarlar, geçmiş, otomatik yedekler ve haftalık görev ilk kullanımda kendiliğinden taşınır. Eski yedek klasörleri de geçerlidir.
+Open *Settings → Show report*, copy the report and paste it into a [new issue](https://github.com/anilcanipsalali/screwdriver/issues/new?template=bug_report.md). User name, computer name and serial numbers are left out.
 
-Simgenin kaynağı `src/Screwdriver/Assets/logo.svg`; 32 piksel ve altı için `logo-small.svg` kullanılır.
+## Build
 
-## Uygulamanın kendini güncellemesi
-
-Açılışta GitHub'daki en son sürüme bakılır. Kullanıcı isterse yeni `Screwdriver.exe` indirilir, GitHub'ın verdiği SHA-256 özetiyle doğrulanır ve çalışan dosyanın yerine konur; kendiliğinden hiçbir şey kurulmaz. Dosya ayrıca imzalanmadığı için güvenlik GitHub hesabına dayanır. **Bu özellik yalnızca depo herkese açıksa çalışır.**
-
-Yeni sürüm yayımlamak için `Directory.Build.props` içindeki sürümü artırıp aynı numarayla etiket gönderin; testler geçerse sürüm GitHub'da kendiliğinden oluşur:
-
-```powershell
-git tag v1.1.0
-```
-
-```powershell
-git push origin v1.1.0
-```
-
-## Çeviri
-
-Metinler kodda Türkçe yazılır (`L.T("…")`, `L.F($"…")`, XAML'de `{l:Localize '…'}`); İngilizceleri `Core/EnglishTexts.cs` içindedir. Eksik çeviri testlerde hata verir.
-
-## Sınırlar
-
-- NVIDIA, AMD ve Intel ekran kartı sürücüleri kataloğa üretici sitesinden sonra gelir. NVIDIA için en yeni Game Ready sürümü ayrıca NVIDIA'nın arama servisinden sorulur ve indirme sayfası gösterilir; bu servis belgelenmemiştir, değişirse denetim sessizce sonuç vermez. Diğerleri için Tüm aygıtlar sekmesinde üretici sayfasına bağlantı vardır.
-- BIOS/donanım yazılımı ve üreticiye özel kurulum programları kapsam dışıdır.
-- Katalogda resmi bir API yoktur; Microsoft sayfa yapısını değiştirirse aygıtlar "Denetlenemedi" görünür ve `Core/CatalogParser.cs` güncellenmelidir.
-- Katalog çok sık aramayı birkaç dakika engeller. Uygulama istekleri aralıklı gönderir ve arama sonuçlarını 6 saat saklar.
-
-## Gizlilik
-
-Microsoft'a yalnızca donanım model kimlikleri (ör. `PCI\VEN_8086&DEV_15F3`) gönderilir; seri numarası içerebilen aygıt örnek kimlikleri gönderilmez. NVIDIA denetimi açıksa NVIDIA'ya yalnızca ekran kartı modelinin numarası gider. Uygulama güncellemesi denetimi açıksa GitHub'a yalnızca sürüm sorusu gider.
-
-## Derleme
-
-.NET SDK 6 veya üstü gerekir. Çıktı, Windows 11'de hazır bulunan .NET Framework 4.8 ile çalışan tek bir `.exe` dosyasıdır.
+Requires the .NET SDK 6 or later. The result is a single `.exe` that runs on the .NET Framework 4.8 included in Windows.
 
 ```powershell
 dotnet test -c Release
@@ -89,8 +62,10 @@ dotnet test -c Release
 dotnet build src/Screwdriver -c Release -o dist
 ```
 
-Arayüz açmadan rapor almak için (`--no-wu` Windows Update denetimini atlar):
+More detail on how it works is in the [Turkish README](README.tr.md).
 
-```powershell
-.\dist\Screwdriver.exe --report rapor.txt
-```
+## License
+
+[GPL-3.0](LICENSE). Copyright (C) 2026 anilcanipsalali. This program comes with absolutely no warranty.
+
+Screwdriver is not affiliated with Microsoft, NVIDIA or any hardware manufacturer.

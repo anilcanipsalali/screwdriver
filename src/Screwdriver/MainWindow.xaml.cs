@@ -35,6 +35,28 @@ namespace Screwdriver
 
         private void HistorySeen(object sender, RoutedEventArgs e) => _model.MarkHistorySeen();
 
+        protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)
+        {
+            base.OnPreviewKeyDown(e);
+            if (_model.IsOverlayOpen) return;
+            if (e.Key == System.Windows.Input.Key.F && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control)
+            {
+                DevicesTab.IsChecked = true;
+                Dispatcher.InvokeAsync(() => { SearchBox.Focus(); SearchBox.SelectAll(); }, DispatcherPriority.Input);
+                e.Handled = true;
+            }
+            else if (e.Key == System.Windows.Input.Key.Escape && SearchBox.IsKeyboardFocused)
+            {
+                _model.SearchQuery = "";
+                e.Handled = true;
+            }
+        }
+
+        private void FocusSheetButton(object sender, DependencyPropertyChangedEventArgs e)
+        {
+            if ((bool)e.NewValue) Dispatcher.InvokeAsync(() => CloseSheetButton.Focus(), DispatcherPriority.Input);
+        }
+
         protected override void OnClosing(CancelEventArgs e)
         {
             base.OnClosing(e);

@@ -15,4 +15,12 @@ namespace Screwdriver
 
         public override object ProvideValue(IServiceProvider serviceProvider) => L.T(Text);
     }
+
+    /// <summary>Bağlantısı olmayan düğmeyi devre dışı bırakır.</summary>
+    public sealed class NotNull : System.Windows.Data.IValueConverter
+    {
+        public static readonly NotNull Converter = new NotNull();
+        public object Convert(object? value, Type targetType, object parameter, System.Globalization.CultureInfo culture) => value != null;
+        public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) => throw new NotSupportedException();
+    }
 }

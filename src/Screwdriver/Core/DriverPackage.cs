@@ -16,6 +16,8 @@ namespace Screwdriver.Core
         public string Provider { get; set; } = "";
         public string DeviceClass { get; set; } = "";
         public string ExtensionId { get; set; } = "";
+        /// <summary>Paketi imzalayan; Windows imzasız sürücüyü kurmaz.</summary>
+        public string Signer { get; set; } = "";
         public Version? Version { get; set; }
         public DateTime? Date { get; set; }
         public IReadOnlyList<string> Devices { get; set; } = Array.Empty<string>();
@@ -42,6 +44,7 @@ namespace Screwdriver.Core
                 Provider = Text("ProviderName"),
                 DeviceClass = Text("ClassName"),
                 ExtensionId = Text("ExtensionId"),
+                Signer = Text("SignerName"),
                 Date = DateTime.TryParseExact(version[0], "MM/dd/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null,
                 Version = Versions.Parse(version.Last()),
                 Devices = (d.Element("Devices")?.Elements("Device") ?? Enumerable.Empty<XElement>())
