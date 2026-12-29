@@ -1,0 +1,521 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using Screwdriver.Core;
+using Screwdriver.Services;
+
+namespace Screwdriver.ViewModels
+{
+    public sealed class MainViewModel : Observable
+    {
+        private readonly Settings _settings;
+        private IReadOnlyList<DeviceResult> _results = Array.Empty<DeviceResult>();
+        private CancellationTokenSource? _scan, _backup;
+        private bool _isScanning, _isInstalling, _isBackingUp, _isCheckingWindowsUpdate, _hasScanned, _hasInstalled;
+        private string _status = "Henüz tarama yapılmadı", _progressText = "", _notice = "", _backupSummary = "Sürücüler sayılıyor…";
+        private double _progress;
+        private ResultReport? _report;
+
+        public MainViewModel(Settings settings)
+        {
+            _settings = settings;
+            Preferences = new SettingsViewModel(settings, text => Notice = text);
+            ScanCommand = new Command(_ => _ = ScanAsync(), () => !IsBusy);
+            CancelCommand = new Command(_ => (IsBackingUp ? _backup : _scan)?.Cancel(), () => CanCancel);
+            InstallCommand = new Command(_ => _ = InstallAsync(), () => !IsBusy && Updates.Any(u => u.IsSelected));
+            SelectAllCommand = new Command(_ => ToggleAll(), () => !IsBusy);
+            IgnoreCommand = new Command(row => Ignore((UpdateRow)row!), () => !IsBusy);
+            ClearIgnoredCommand = new Command(_ => ClearIgnored(), () => !IsBusy);
+            RollbackCommand = new Command(row => _ = RollbackAsync((HistoryRow)row!), () => !IsBusy);
+            RollbackNowCommand = new Command(row => _ = RollbackNowAsync((HistoryRow)row!), () => !IsBusy);
+            OpenUrlCommand = new Command(url => Process.Start(new ProcessStartInfo((string)url!) { UseShellExecute = true })?.Dispose());
+            DismissCommand = new Command(_ => Notice = "");
+            CloseReportCommand = new Command(_ => Report = null);
+            BackupCommand = new Command(_ => _ = PickAndBackupAsync(), () => !IsBusy);
+            RestoreCommand = new Command(_ => _ = PickAndRestoreAsync(), () => !IsBusy);
+            OpenFolderCommand = new Command(path => OpenFolder((string)path!));
+            LoadHistory();
+        }
+
+        public ObservableCollection<UpdateRow> Updates { get; } = new ObservableCollection<UpdateRow>();
+        public ObservableCollection<DeviceRow> Devices { get; } = new ObservableCollection<DeviceRow>();
+        public ObservableCollection<HistoryRow> HistoryRows { get; } = new ObservableCollection<HistoryRow>();
+
+        public SettingsViewModel Preferences { get; }
+
+        public Command ScanCommand { get; }
+        public Command CancelCommand { get; }
+        public Command InstallCommand { get; }
+        public Command SelectAllCommand { get; }
+        public Command IgnoreCommand { get; }
+        public Command ClearIgnoredCommand { get; }
+        public Command RollbackCommand { get; }
+        public Command RollbackNowCommand { get; }
+        public Command OpenUrlCommand { get; }
+        public Command DismissCommand { get; }
+        public Command CloseReportCommand { get; }
+        public Command BackupCommand { get; }
+        public Command RestoreCommand { get; }
+        public Command OpenFolderCommand { get; }
+
+        public string Status { get => _status; private set => Set(ref _status, value); }
+        public string ProgressText { get => _progressText; private set => Set(ref _progressText, value); }
+        public double Progress { get => _progress; private set => Set(ref _progress, value); }
+        public string Notice { get => _notice; private set => Set(ref _notice, value); }
+        /// <summary>Açık sonuç ekranı; yoksa null.</summary>
+        public ResultReport? Report { get => _report; private set => Set(ref _report, value); }
+        public bool IsScanning { get => _isScanning; private set { if (Set(ref _isScanning, value)) BusyChanged(); } }
+        public bool IsInstalling { get => _isInstalling; private set { if (Set(ref _isInstalling, value)) BusyChanged(); } }
+        public bool IsBackingUp { get => _isBackingUp; private set { if (Set(ref _isBackingUp, value)) BusyChanged(); } }
+        public bool IsBusy => IsScanning || IsInstalling || IsBackingUp;
+        public bool CanCancel => IsScanning || IsBackingUp;
+        public bool IsCheckingWindowsUpdate { get => _isCheckingWindowsUpdate; private set => Set(ref _isCheckingWindowsUpdate, value); }
+
+        /// <summary>Yedeğe girecek paketlerin sayısı ve boyutu.</summary>
+        public string BackupSummary { get => _backupSummary; private set => Set(ref _backupSummary, value); }
+        public string LastBackupFolder => _settings.LastBackupFolder;
+        public bool HasLastBackup => _settings.LastBackupFolder.Length > 0 && Directory.Exists(_settings.LastBackupFolder);
+
+        public string UpdatesTab => Updates.Count > 0 ? $"Güncellemeler ({Updates.Count})" : "Güncellemeler";
+        public bool HasUpdates => Updates.Count > 0;
+        public bool HasHistory => HistoryRows.Count > 0;
+        public bool HasIgnored => _settings.IgnoredUpdateIds.Count > 0;
+        public string IgnoredText => $"Yoksayılanları geri getir ({_settings.IgnoredUpdateIds.Count})";
+        public string SelectAllText => Updates.Any(u => !u.IsSelected && !u.IsFinished) ? "Tümünü seç" : "Seçimi kaldır";
+        public string EmptyTitle => IsScanning ? "Aygıtlar denetleniyor…"
+            : !_hasScanned ? "Taramaya hazır"
+            : _results.Any(r => r.Status == DeviceStatus.Failed) ? "Bazı aygıtlar denetlenemedi"
+            : HasHiddenUpdates ? "Gösterilecek güncelleme yok"
+            : _hasInstalled ? "Kurulacak güncelleme kalmadı" : "Yeni sürücü bulunmadı";
+        public string EmptyText => IsScanning ? "Sonuçlar tarama bitince burada görünecek."
+            : !_hasScanned ? "Takılı aygıtları Microsoft Update Catalog ile karşılaştırmak için Tara'ya basın."
+            : _results.Any(r => r.Status == DeviceStatus.Failed) ? "İnternet bağlantınızı kontrol edip yeniden tarayın. Ayrıntılar Tüm aygıtlar sekmesinde."
+            : HasHiddenUpdates ? "Bulunan paketleri yoksaymıştınız. Aşağıdan geri getirebilirsiniz."
+            : _hasInstalled ? "Kurduğunuz sürücüleri Geçmiş sekmesinde görebilirsiniz."
+            : "Denetlenen aygıtlar için katalogda daha yeni ve uyumlu bir paket yok.";
+        private bool HasHiddenUpdates => _results.Any(r => r.Status == DeviceStatus.UpdateAvailable && r.Update != null && _settings.IgnoredUpdateIds.Contains(r.Update.Details.UpdateId));
+        public string SelectionText
+        {
+            get
+            {
+                var selected = Updates.Where(u => u.IsSelected).ToList();
+                if (selected.Count == 0) return "Kurmak istediklerinizi seçin";
+                var size = UpdateRow.SizeText(selected.Sum(u => u.Update.SizeBytes));
+                return $"{selected.Count} sürücü seçildi" + (size.Length > 0 ? " · " + size : "");
+            }
+        }
+
+        public async Task ScanAsync()
+        {
+            if (IsBusy) return;
+            _scan?.Cancel(); // Önceki taramadan kalan Windows Update denetimi varsa sonucu yok sayılır.
+            var scan = _scan = new CancellationTokenSource();
+            Notice = "";
+            _hasInstalled = false;
+            Updates.Clear();
+            UpdatesChanged();
+            IsScanning = true;
+            Progress = 0;
+            ProgressText = "Aygıtlar okunuyor…";
+
+            using var service = new ScanService();
+            service.Throttled += wait => Application.Current.Dispatcher.InvokeAsync(() =>
+            {
+                if (IsScanning && scan == _scan) ProgressText = $"Microsoft'un arama sınırına ulaşıldı; tarama {wait.TotalSeconds:0} saniye sonra kendiliğinden sürecek…";
+            });
+            try
+            {
+                var progress = new Progress<(int Done, int Total, string Name)>(p =>
+                {
+                    if (!IsScanning || scan != _scan) return;
+                    Progress = p.Total == 0 ? 0 : 100.0 * p.Done / p.Total;
+                    ProgressText = $"{p.Done} / {p.Total} aygıt denetlendi";
+                });
+                _results = await service.ScanAsync(progress, scan.Token);
+                _hasScanned = true;
+                ShowResults();
+                LoadHistory();
+                WarnAboutHistory();
+            }
+            catch (OperationCanceledException) { Status = "Tarama iptal edildi"; return; }
+            catch (Exception ex) { Status = "Tarama tamamlanamadı"; Notice = ex.Message; return; }
+            finally { IsScanning = false; ProgressText = ""; UpdatesChanged(); }
+
+            await CheckWindowsUpdateAsync(service, scan);
+        }
+
+        private async Task CheckWindowsUpdateAsync(ScanService service, CancellationTokenSource scan)
+        {
+            IsCheckingWindowsUpdate = true;
+            var results = _results;
+            try
+            {
+                await service.ApplyWindowsUpdateAsync(results, scan.Token);
+                // Kurulum başladıysa satırlar yerinden oynatılmaz.
+                if (scan == _scan && !IsInstalling && results.Any(r => r.Update?.OfferedByWindowsUpdate == true)) ShowResults();
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { if (scan == _scan) Notice = "Windows Update denetlenemedi; liste yalnızca katalog sonuçlarını gösteriyor. " + ex.Message; }
+            finally { if (scan == _scan) IsCheckingWindowsUpdate = false; }
+        }
+
+        private void ShowResults()
+        {
+            var selected = new HashSet<string>(Updates.Where(u => u.IsSelected).Select(u => u.Update.Details.UpdateId));
+            Updates.Clear();
+            foreach (var group in _results
+                .Where(r => r.Status == DeviceStatus.UpdateAvailable && r.Update != null && !_settings.IgnoredUpdateIds.Contains(r.Update.Details.UpdateId))
+                .GroupBy(r => r.Update!.Details.UpdateId)
+                .OrderByDescending(g => g.First().Update!.OfferedByWindowsUpdate).ThenBy(g => g.First().Device.Name))
+            {
+                var row = new UpdateRow(group.ToList());
+                row.IsSelected = row.IsOffered || selected.Contains(row.Update.Details.UpdateId);
+                row.PropertyChanged += OnRowChanged;
+                Updates.Add(row);
+            }
+
+            ShowDevices();
+            var listed = _results.Where(r => r.Status != DeviceStatus.NotChecked).ToList();
+            var failed = listed.Count(r => r.Status == DeviceStatus.Failed);
+            Status = $"{listed.Count} aygıt denetlendi" + (failed > 0 ? $", {failed} tanesine ulaşılamadı" : "") + $" · {DateTime.Now:HH:mm}";
+            UpdatesChanged();
+        }
+
+        private void ShowDevices()
+        {
+            Devices.Clear();
+            foreach (var r in _results.Where(r => r.Status != DeviceStatus.NotChecked).OrderBy(r => r.Status == DeviceStatus.UpdateAvailable ? 0 : r.Status == DeviceStatus.Failed ? 1 : 2).ThenBy(r => r.Device.Name))
+                Devices.Add(new DeviceRow(r));
+        }
+
+        /// <summary>Aygıtların şu anki sürücülerini okur; ağ kullanmaz.</summary>
+        private async Task RefreshDevicesAsync()
+        {
+            var results = _results;
+            var now = (await Task.Run(DeviceScanner.GetDevices)).ToDictionary(d => d.InstanceId, StringComparer.OrdinalIgnoreCase);
+            if (results != _results) return; // Bu sırada yeni tarama bitti.
+            foreach (var r in results)
+                if (now.TryGetValue(r.Device.InstanceId, out var device)) r.Refresh(device, ScanService.Architecture);
+            ShowDevices();
+            LoadHistory();
+            UpdatesChanged();
+        }
+
+        private Task InstallAsync()
+        {
+            var rows = Updates.Where(u => u.IsSelected).ToList();
+            var ids = rows.Select(r => r.Update.Details.UpdateId).ToList();
+            return rows.Count == 0 ? Task.CompletedTask
+                : InstallAsync(rows, onMessage => ElevatedWorker.InstallAsync(ids, _settings.CreateRestorePoint, onMessage));
+        }
+
+        private async Task InstallAsync(IReadOnlyList<UpdateRow> rows, Func<Action<WorkerMessage>, Task<bool>> worker)
+        {
+            var byId = rows.ToDictionary(r => r.Update.Details.UpdateId);
+            var items = new Dictionary<UpdateRow, ResultItem>();
+            var infs = new Dictionary<UpdateRow, string>();
+            var reboot = false;
+            foreach (var r in rows) { r.State = "Sırada"; r.Outcome = ""; }
+
+            var (accepted, notes) = await RunWorkerAsync(worker, m =>
+            {
+                reboot |= m.RebootRequired;
+                if (!byId.TryGetValue(m.UpdateId, out var row)) return;
+                row.State = m.Text;
+                if (m.Kind != "result") return;
+                row.Outcome = m.Outcome;
+                row.IsFinished = m.Outcome != "failed";
+                infs[row] = m.Inf;
+                items[row] = m.Outcome switch
+                {
+                    "installed" => new ResultItem(row.Name, $"{row.OldVersion}  →  {m.Version}", ResultKind.Installed),
+                    "problem" => new ResultItem(row.Name, $"{m.Text}\n{row.OldVersion}  →  {m.Version}", ResultKind.Problem),
+                    "unchanged" => new ResultItem(row.Name, m.Text, m.RebootRequired ? ResultKind.PendingReboot : ResultKind.Unchanged),
+                    _ => new ResultItem(row.Name, m.Text, ResultKind.Failed),
+                };
+            });
+            if (!accepted)
+            {
+                foreach (var r in rows) r.State = "";
+                return;
+            }
+
+            foreach (var r in rows.Where(r => !items.ContainsKey(r)))
+            {
+                r.State = "Tamamlanmadı";
+                items[r] = new ResultItem(r.Name, "Kurulum tamamlanmadan durdu. Son durumu görmek için yeniden tarayın.", ResultKind.Failed);
+            }
+            // Yeniden başlatma sorunu kendiliğinden çözebilir; o zaman geri dönme düğmesi öne sürülmez.
+            foreach (var r in rows.Where(r => !reboot && items[r].Kind == ResultKind.Problem)) items[r].Rollback = FindInHistory(infs[r]);
+            var report = ResultReport.ForInstall(rows.Select(r => items[r]).ToList(), notes, reboot);
+            Report = report;
+            Status = report.Title;
+            _hasInstalled |= report.Items.Any(i => i.Succeeded || i.Kind == ResultKind.Problem);
+
+            // Biten satırlar listeden çıkar; başarısız olanlar ve yeniden başlatma bekleyenler kalır.
+            foreach (var r in rows)
+            {
+                if (items[r].Kind == ResultKind.Unchanged) AddIgnored(r.Update.Details.UpdateId); // Her taramada yeniden önerilmesin.
+                if (items[r].Kind == ResultKind.Unchanged || items[r].Kind == ResultKind.Installed || items[r].Kind == ResultKind.Problem) Updates.Remove(r);
+            }
+            UpdatesChanged();
+            await RefreshDevicesAsync();
+        }
+
+        private async Task RollbackAsync(HistoryRow row)
+        {
+            var e = row.Entry;
+            var answer = MessageBox.Show(Application.Current.MainWindow,
+                $"{e.DeviceName}\n\n{e.NewVersion} sürümü kaldırılacak ve Windows önceki sürücüye dönecek. Devam edilsin mi?",
+                "Önceki sürücüye dön", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+            if (answer == MessageBoxResult.Yes) await RollbackAsync(row, Array.Empty<string>());
+        }
+
+        /// <summary>Sonuç ekranındaki düğme; ne yapacağı orada yazdığı için ayrıca onay sorulmaz.</summary>
+        private async Task RollbackNowAsync(HistoryRow row)
+        {
+            var others = Report?.Items.Where(i => i.Rollback != null && i.Rollback != row).Select(i => i.Name).ToList() ?? new List<string>();
+            Report = null;
+            await RollbackAsync(row, others.Select(name => $"{name} da sorun bildiriyordu. Onu Geçmiş sekmesinden geri alabilirsiniz.").ToList());
+        }
+
+        private Task RollbackAsync(HistoryRow row, IReadOnlyList<string> reminders) =>
+            RollbackAsync(row, reminders, onMessage => ElevatedWorker.RollbackAsync(row.Entry.NewInf, onMessage));
+
+        private async Task RollbackAsync(HistoryRow row, IReadOnlyList<string> reminders, Func<Action<WorkerMessage>, Task<bool>> worker)
+        {
+            var e = row.Entry;
+            var reboot = false;
+            WorkerMessage? result = null;
+            var (accepted, notes) = await RunWorkerAsync(worker, m =>
+            {
+                if (m.Kind != "result") return;
+                reboot |= m.RebootRequired;
+                result = m;
+            });
+            if (!accepted) return;
+
+            var succeeded = result != null && result.Outcome != "failed";
+            var change = $"{e.NewVersion}  →  {(result?.Version is { Length: > 0 } now ? now : e.OldVersion.Length > 0 ? e.OldVersion : "Sürücü yok")}";
+            var item = !succeeded ? new ResultItem(e.DeviceName, string.Join("\n", notes), ResultKind.Failed)
+                : result!.Outcome == "problem" ? new ResultItem(e.DeviceName, $"{result.Text}\n{change}", ResultKind.Problem)
+                : new ResultItem(e.DeviceName, change, ResultKind.RolledBack);
+            var report = ResultReport.ForRollback(item, (succeeded ? notes : Array.Empty<string>()).Concat(reminders).ToList(), reboot);
+            Report = report;
+            Status = report.Title;
+            if (succeeded && e.UpdateId.Length > 0) AddIgnored(e.UpdateId);
+            await RefreshDevicesAsync();
+        }
+
+        public async Task LoadBackupSummaryAsync()
+        {
+            try
+            {
+                var packages = await BackupService.GetPackagesAsync(CancellationToken.None);
+                BackupSummary = $"{packages.Count} sürücü paketi · yaklaşık {UpdateRow.SizeText(packages.Sum(p => p.SizeBytes))}";
+            }
+            catch (Exception ex) { BackupSummary = ex.Message; }
+        }
+
+        private Task PickAndBackupAsync()
+        {
+            var parent = FolderPicker.Show(Application.Current.MainWindow, "Yedeğin konacağı klasörü seçin");
+            return parent == null ? Task.CompletedTask : BackupAsync(parent);
+        }
+
+        private async Task BackupAsync(string parent)
+        {
+            Notice = "";
+            Progress = 0;
+            ProgressText = "Sürücüler listeleniyor…";
+            IsBackingUp = true;
+            using var cancel = _backup = new CancellationTokenSource();
+            try
+            {
+                var progress = new Progress<(double Percent, string Text)>(p =>
+                {
+                    if (IsBackingUp) { Progress = p.Percent; ProgressText = p.Text; }
+                });
+                var result = await Task.Run(() => BackupService.CreateAsync(parent, progress, cancel.Token));
+                _settings.LastBackupFolder = result.Folder;
+                _settings.Save();
+                Raise(nameof(LastBackupFolder));
+                Raise(nameof(HasLastBackup));
+
+                var items = result.Failures.Select(f => new ResultItem(BackupService.DisplayName(f.Package), f.Error, ResultKind.Failed))
+                    .Concat(result.Manifest.Packages.Select(p => new ResultItem(p.Name, $"{DeviceClasses.Label(p.DeviceClass)} · {p.Provider} · {p.Version}", ResultKind.BackedUp)));
+                var notes = new List<string>();
+                if (IsOnWindowsDrive(result.Folder)) notes.Add("Bu yedek Windows'un kurulu olduğu diskte. Format atacaksanız önce USB belleğe ya da başka bir diske kopyalayın.");
+                notes.Add("Format sonrasında yedek klasöründeki Screwdriver.exe dosyasını açıp Yedekleme sekmesinden geri yükleyebilirsiniz; internet gerekmez.");
+                var report = ResultReport.ForBackup(items.ToList(), result.Folder, UpdateRow.SizeText(result.Manifest.SizeBytes), notes);
+                Report = report;
+                Status = report.Title;
+            }
+            catch (OperationCanceledException) { Status = "Yedekleme iptal edildi"; }
+            catch (Exception ex) { Status = "Yedek alınamadı"; Notice = "Yedek alınamadı. " + ex.Message; }
+            finally { _backup = null; IsBackingUp = false; ProgressText = ""; }
+        }
+
+        private Task PickAndRestoreAsync()
+        {
+            var owner = Application.Current.MainWindow;
+            var folder = FolderPicker.Show(owner, "Yedek klasörünü seçin (DriverBackup_…)");
+            if (folder == null) return Task.CompletedTask;
+            Notice = "";
+            var manifest = BackupService.Load(folder);
+            if (manifest == null)
+            {
+                Notice = "Seçilen klasörde tamamlanmış bir yedek yok. Adı \"DriverBackup\" ile başlayan klasörün kendisini seçin.";
+                return Task.CompletedTask;
+            }
+            if (IsNetworkPath(folder))
+            {
+                Notice = "Yönetici olarak çalışan kurulum ağ sürücülerini göremez. Yedeği önce bu bilgisayara ya da USB belleğe kopyalayın.";
+                return Task.CompletedTask;
+            }
+
+            var otherPc = manifest.Board != BackupService.Board;
+            var when = DateTime.TryParse(manifest.CreatedAt, out var d) ? d.ToString("d MMMM yyyy HH:mm") : "bilinmeyen tarih";
+            var answer = MessageBox.Show(owner,
+                $"{when} tarihli yedekteki {manifest.Packages.Count} sürücü paketi yüklenecek. Aygıtlarda daha yeni bir sürücü varsa değiştirilmez."
+                + (otherPc ? $"\n\nDikkat: Bu yedek farklı bir bilgisayarda alınmış ({manifest.Computer}, {manifest.Board}). Sürücülerin çoğu bu bilgisayara uymayabilir." : "")
+                + "\n\nDevam edilsin mi?",
+                "Yedekten geri yükle", MessageBoxButton.YesNo, otherPc ? MessageBoxImage.Warning : MessageBoxImage.Question,
+                otherPc ? MessageBoxResult.No : MessageBoxResult.Yes);
+            return answer != MessageBoxResult.Yes ? Task.CompletedTask
+                : RestoreAsync(onMessage => ElevatedWorker.RestoreAsync(folder, _settings.CreateRestorePoint, onMessage));
+        }
+
+        private async Task RestoreAsync(Func<Action<WorkerMessage>, Task<bool>> worker)
+        {
+            var items = new List<(ResultItem Item, string Inf)>();
+            var reboot = false;
+            var completed = true;
+            var (accepted, notes) = await RunWorkerAsync(async onMessage =>
+            {
+                try { return await worker(onMessage); }
+                catch { completed = false; throw; }
+            }, m =>
+            {
+                reboot |= m.RebootRequired;
+                if (m.Kind != "result") return;
+                if (m.UpdateId.Length == 0) completed = false; // İşin tümünü durduran hata; açıklaması notlarda.
+                else items.Add((new ResultItem(m.Name, m.Text, m.Outcome switch { "installed" => ResultKind.Installed, "problem" => ResultKind.Problem, _ => ResultKind.Failed }), m.Inf));
+            });
+            if (!accepted) return;
+
+            foreach (var (item, inf) in items.Where(i => !reboot && i.Item.Kind == ResultKind.Problem)) item.Rollback = FindInHistory(inf);
+            var report = ResultReport.ForRestore(items.Select(i => i.Item).ToList(), notes, reboot, completed);
+            Report = report;
+            Status = report.Title;
+            await RefreshDevicesAsync();
+        }
+
+        private void OpenFolder(string path)
+        {
+            if (Directory.Exists(path)) Process.Start(new ProcessStartInfo(path) { UseShellExecute = true })?.Dispose();
+            else Notice = "Klasör artık yok: " + path;
+        }
+
+        private static bool IsOnWindowsDrive(string path) =>
+            string.Equals(Path.GetPathRoot(path), Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase);
+
+        private static bool IsNetworkPath(string path)
+        {
+            var root = Path.GetPathRoot(path);
+            return root.StartsWith(@"\\", StringComparison.Ordinal) || new DriveInfo(root).DriveType == DriveType.Network;
+        }
+
+        /// <returns>Yönetici izni verildi mi ve kullanıcıya iletilecek notlar.</returns>
+        private async Task<(bool Accepted, IReadOnlyList<string> Notes)> RunWorkerAsync(Func<Action<WorkerMessage>, Task<bool>> run, Action<WorkerMessage> onMessage)
+        {
+            var notes = new List<string>();
+            Notice = "";
+            IsInstalling = true;
+            Progress = 0;
+            ProgressText = "Yönetici izni bekleniyor…";
+            try
+            {
+                var accepted = await run(m =>
+                {
+                    if (m.Kind == "progress") { Progress = m.Percent; ProgressText = m.Text; }
+                    else if (m.Kind == "warning" || (m.Kind == "result" && m.UpdateId.Length == 0 && m.Outcome == "failed")) notes.Add(m.Text);
+                    onMessage(m);
+                });
+                if (!accepted) Notice = "Yönetici izni verilmedi; hiçbir değişiklik yapılmadı.";
+                return (accepted, notes);
+            }
+            catch (Exception ex) { notes.Add(ex.Message); return (true, notes); }
+            finally { IsInstalling = false; ProgressText = ""; LoadHistory(); UpdatesChanged(); }
+        }
+
+        private void ToggleAll()
+        {
+            var select = Updates.Any(u => !u.IsSelected && !u.IsFinished);
+            foreach (var u in Updates) u.IsSelected = select;
+        }
+
+        private void Ignore(UpdateRow row)
+        {
+            AddIgnored(row.Update.Details.UpdateId);
+            Updates.Remove(row);
+            UpdatesChanged();
+        }
+
+        private void AddIgnored(string updateId)
+        {
+            if (!_settings.IgnoredUpdateIds.Contains(updateId)) _settings.IgnoredUpdateIds.Add(updateId);
+            _settings.Save();
+            UpdatesChanged();
+        }
+
+        private void ClearIgnored()
+        {
+            _settings.IgnoredUpdateIds.Clear();
+            _settings.Save();
+            if (_hasScanned) ShowResults(); else UpdatesChanged();
+        }
+
+        private void LoadHistory()
+        {
+            HistoryRows.Clear();
+            foreach (var e in History.Load())
+                HistoryRows.Add(new HistoryRow(e, _results.Select(r => r.Device).FirstOrDefault(d => d.Name == e.DeviceName && d.InfName.Equals(e.NewInf, StringComparison.OrdinalIgnoreCase))));
+            Raise(nameof(HasHistory));
+        }
+
+        private HistoryRow? FindInHistory(string inf) =>
+            inf.Length == 0 ? null : HistoryRows.FirstOrDefault(h => h.CanRollback && h.Entry.NewInf.Equals(inf, StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>Sorun yeniden başlatmadan sonra ya da günler sonra da çıkabilir; her taramada geçmişteki sürücülere bakılır.</summary>
+        private void WarnAboutHistory()
+        {
+            var names = HistoryRows.Where(h => h.Problem.Length > 0).Select(h => h.Entry.DeviceName).Distinct().ToList();
+            if (names.Count > 0) Notice = $"{string.Join(", ", names)}: son güncellemeden sonra sorun bildiriyor. Geçmiş sekmesinden önceki sürücüye dönebilirsiniz.";
+        }
+
+        private void OnRowChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName != nameof(UpdateRow.IsSelected)) return;
+            Raise(nameof(SelectionText));
+            Raise(nameof(SelectAllText));
+            System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+        }
+
+        private void BusyChanged() { Raise(nameof(IsBusy)); Raise(nameof(CanCancel)); UpdatesChanged(); }
+
+        private void UpdatesChanged()
+        {
+            foreach (var name in new[] { nameof(UpdatesTab), nameof(HasUpdates), nameof(HasIgnored), nameof(IgnoredText),
+                nameof(SelectAllText), nameof(SelectionText), nameof(EmptyTitle), nameof(EmptyText) }) Raise(name);
+            System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+        }
+    }
+}

@@ -1,0 +1,62 @@
+# Screwdriver
+
+Windows sürücülerini Microsoft'un kendi kaynaklarından güncelleyen, reklamsız ve küçük bir masaüstü uygulaması. Arka planda çalışan hizmeti, başlangıç kaydı, hesabı ya da telemetrisi yoktur; istenirse açılan haftalık denetim yalnızca çalıştığı sürece bellektedir.
+
+## Nasıl çalışır?
+
+1. Takılı aygıtlar ve kurulu sürücüleri okunur (yönetici izni gerekmez).
+2. Üretici sürücüsü kullanan ve sürücüsü eksik aygıtlar [Microsoft Update Catalog](https://www.catalog.update.microsoft.com/) üzerinde aranır.
+3. Windows Update'in bu bilgisayara özel önerileri de sorulur. Bunlar listede işaretli gelir; yalnızca katalogda bulunanları siz seçersiniz.
+4. Kurulumda tek bir yönetici izni istenir. Paket Microsoft'tan indirilir, SHA-256 özeti doğrulanır, istenirse geri yükleme noktası oluşturulur ve sürücü `pnputil` ile kurulur. İmza denetimini Windows yapar.
+5. Kurulumdan sonra aygıtın çalıştığına bakılır: sorun kodu birkaç saniye izlenir, aygıta toparlanması için 30 saniyeye kadar süre tanınır. Aygıt sorun bildirirse sonuç ekranı önceki sürücüye dönmeyi önerir. Sonradan çıkan sorunlar her taramada yakalanır. Windows'un fark etmediği sorunlar (ör. ses gelmemesi) görülemez.
+6. Kurulum bitince sonuç ekranı hangi sürücülerin kurulduğunu, hangilerinin neden kurulamadığını gösterir. Kurulanlar listeden çıkar.
+7. Geçmiş sekmesinden önceki sürücüye dönülebilir. Güncellenen sürücünün eskisi önceden `C:\ProgramData\Screwdriver\backups` altına yedeklenir; aygıt başına son iki yedek tutulur.
+
+## Yedekleme
+
+Yedekleme sekmesi, üretici sürücülerini seçilen klasöre `pnputil /export-driver` ile çıkarır (yönetici izni gerekmez). Kullanılan tüm paketler ile takılı olmayan aygıtların en yeni paketi alınır; aynı paketin eski kopyaları ve Windows'la gelen Microsoft paketleri alınmaz. Uygulamanın kendisi de yedeğe konur, böylece format sonrasında internet olmadan geri yüklenebilir. Yedek, uygulama olmadan da Aygıt Yöneticisi'nin "Sürücüyü güncelleştir" seçeneğiyle kullanılabilir.
+
+Geri yükleme yönetici izni ister ve aygıtta daha yeni bir sürücü varsa onu değiştirmez.
+
+Bir paket ancak mimarisi ve Windows sürümü uyuyorsa, aygıtı kurulu sürücü kadar özel bir kimlikle destekliyorsa, sürümü daha yeni ve tarihi daha eski değilse önerilir.
+
+## Haftalık denetim
+
+Ayarlar sekmesindedir ve varsayılan olarak kapalıdır. Açılınca Görev Zamanlayıcı'da `ScrewdriverWeeklyCheck` görevi oluşur: uygulama seçilen gün ve saatte (varsayılan pazartesi 12.00; bilgisayar kapalıysa açıldıktan sonra) penceresiz ve yönetici izni olmadan çalışır, tarar ve kapanır. Yalnızca yeni sürücü varsa bildirim gösterir, hiçbir şeyi kendiliğinden kurmaz. Yoksayılan paketler için bildirim gelmez. Kapatınca görev ve bildirim için gereken kayıt defteri anahtarları silinir.
+
+## Ayarlar
+
+Tema (Windows ile aynı, açık, koyu), vurgu rengi, açılışta tarama, haftalık denetim ve geri yükleme noktası. Ayarlar `%LOCALAPPDATA%\Screwdriver\settings.json` dosyasında tutulur.
+
+Uygulamanın önceki adı DriverUpdater idi; o adla kaydedilen ayarlar, geçmiş, otomatik yedekler ve haftalık görev ilk kullanımda kendiliğinden taşınır. Eski yedek klasörleri de geçerlidir.
+
+Simgenin kaynağı `src/Screwdriver/Assets/logo.svg`; 32 piksel ve altı için `logo-small.svg` kullanılır.
+
+## Sınırlar
+
+- NVIDIA, AMD ve Intel ekran kartı sürücüleri kataloğa üretici sitesinden sonra gelir. Tüm aygıtlar sekmesinde üretici sayfasına bağlantı vardır.
+- BIOS/donanım yazılımı ve üreticiye özel kurulum programları kapsam dışıdır.
+- Katalogda resmi bir API yoktur; Microsoft sayfa yapısını değiştirirse aygıtlar "Denetlenemedi" görünür ve `Core/CatalogParser.cs` güncellenmelidir.
+- Katalog çok sık aramayı birkaç dakika engeller. Uygulama istekleri aralıklı gönderir ve arama sonuçlarını 6 saat saklar.
+
+## Gizlilik
+
+Microsoft'a yalnızca donanım model kimlikleri (ör. `PCI\VEN_8086&DEV_15F3`) gönderilir; seri numarası içerebilen aygıt örnek kimlikleri gönderilmez.
+
+## Derleme
+
+.NET SDK 6 veya üstü gerekir. Çıktı, Windows 11'de hazır bulunan .NET Framework 4.8 ile çalışan tek bir `.exe` dosyasıdır.
+
+```powershell
+dotnet test -c Release
+```
+
+```powershell
+dotnet build src/Screwdriver -c Release -o dist
+```
+
+Arayüz açmadan rapor almak için (`--no-wu` Windows Update denetimini atlar):
+
+```powershell
+.\dist\Screwdriver.exe --report rapor.txt
+```

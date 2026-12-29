@@ -1,0 +1,155 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Screwdriver.Core;
+using Screwdriver.Services;
+
+namespace Screwdriver.ViewModels
+{
+    /// <summary>Aynı paketi kullanan aygıtlar tek satırda toplanır.</summary>
+    public sealed class UpdateRow : Observable
+    {
+        private bool _isSelected, _isFinished;
+        private string _state = "", _outcome = "";
+
+        public UpdateRow(IReadOnlyList<DeviceResult> group)
+        {
+            var first = group[0];
+            Update = first.Update!;
+            var others = group.Count - 1;
+            Name = first.Device.Name + (others > 0 ? $"  (+{others} aygıt)" : "");
+            Icon = DeviceClasses.Icon(first.Device.DeviceClass);
+            OldVersion = first.Device.DriverVersion?.ToString() ?? "Sürücü yok";
+            OldText = first.Device.HasDriver ? Format(first.Device.DriverVersion, first.Device.DriverDate) : "Sürücü yok";
+            NewText = Format(Update.Details.Version, Update.Details.VersionDate);
+            Source = string.Join(" · ", new[] { DeviceClasses.Label(first.Device.DeviceClass), Update.Details.Provider, SizeText(Update.SizeBytes) }
+                .Where(s => s.Length > 0));
+        }
+
+        public DriverUpdate Update { get; }
+        public string Name { get; }
+        public string Icon { get; }
+        public string OldVersion { get; }
+        public string OldText { get; }
+        public string NewText { get; }
+        public string Source { get; }
+        public bool IsOffered => Update.OfferedByWindowsUpdate;
+        public string DetailsUrl => "https://www.catalog.update.microsoft.com/ScopedViewInline.aspx?updateid=" + Update.Details.UpdateId;
+
+        public bool IsSelected { get => _isSelected; set => Set(ref _isSelected, value && !IsFinished); }
+        public bool IsFinished { get => _isFinished; set { if (Set(ref _isFinished, value) && value) IsSelected = false; } }
+        public string State { get => _state; set => Set(ref _state, value); }
+        public string Outcome { get => _outcome; set => Set(ref _outcome, value); }
+
+        private static string Format(Version? v, DateTime? date) =>
+            v + (date == null ? "" : "  ·  " + date.Value.ToString("d MMM yyyy", CultureInfo.CurrentUICulture));
+
+        public static string SizeText(long bytes) =>
+            bytes <= 0 ? "" : bytes < 1 << 20 ? $"{Math.Max(1, bytes >> 10)} KB"
+            : bytes >= 1 << 30 ? $"{bytes / 1073741824.0:0.0} GB" : $"{bytes / 1048576.0:0.#} MB";
+    }
+
+    public sealed class DeviceRow
+    {
+        public DeviceRow(DeviceResult r)
+        {
+            Name = r.Device.Name;
+            Icon = DeviceClasses.Icon(r.Device.DeviceClass);
+            Source = string.Join(" · ", new[] { DeviceClasses.Label(r.Device.DeviceClass), r.Device.Provider }.Where(s => s.Length > 0));
+            Version = r.Device.HasDriver ? $"{r.Device.DriverVersion}  ·  {r.Device.DriverDate:dd.MM.yyyy}" : "Sürücü yok";
+            Tone = r.Status == DeviceStatus.UpdateAvailable ? "accent" : r.Status == DeviceStatus.Failed ? "bad" : "muted";
+            Status = r.Status switch
+            {
+                DeviceStatus.UpdateAvailable => "Güncelleme var",
+                DeviceStatus.UpToDate => "Katalogda daha yenisi yok",
+                DeviceStatus.NotInCatalog => "Katalogda bulunmuyor",
+                _ => "Denetlenemedi",
+            };
+            Tip = r.Error;
+            (VendorName, VendorUrl) = DeviceClasses.VendorPage(r.Device);
+        }
+
+        public string Name { get; }
+        public string Icon { get; }
+        public string Source { get; }
+        public string Version { get; }
+        public string Status { get; }
+        public string Tone { get; }
+        public string? Tip { get; }
+        public string? VendorName { get; }
+        public string? VendorUrl { get; }
+    }
+
+    public sealed class HistoryRow
+    {
+        /// <param name="device">Bu sürücüyü şu an kullanan aygıt; taranmadıysa null.</param>
+        public HistoryRow(HistoryEntry e, InstalledDevice? device = null)
+        {
+            Entry = e;
+            if (device != null && !e.RolledBack && HealthCheck.IsFault(device.ProblemCode) && device.ProblemCode != e.OldProblem) Problem = HealthCheck.Describe(device.ProblemCode);
+            Change = $"{(e.OldVersion.Length > 0 ? e.OldVersion : "Sürücü yok")}  →  {e.NewVersion}";
+            When = DateTime.TryParse(e.InstalledAt, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d.ToString("d MMM yyyy HH:mm") : "";
+        }
+
+        public HistoryEntry Entry { get; }
+        public string Change { get; }
+        public string When { get; }
+        /// <summary>Güncellemeden sonra ortaya çıkan sorun; yoksa boş.</summary>
+        public string Problem { get; } = "";
+        public bool CanRollback => !Entry.RolledBack;
+    }
+
+    internal static class DeviceClasses
+    {
+        // Segoe Fluent Icons / Segoe MDL2 Assets ortak simgeleri.
+        public static string Icon(string deviceClass) => deviceClass.ToUpperInvariant() switch
+        {
+            "DISPLAY" or "MONITOR" => "\uE7F4",
+            "NET" => "\uE839",
+            "MEDIA" or "AUDIOENDPOINT" or "AUDIOPROCESSINGOBJECT" => "\uE767",
+            "BLUETOOTH" => "\uE702",
+            "USB" => "\uE88E",
+            "HIDCLASS" or "MOUSE" => "\uE962",
+            "KEYBOARD" => "\uE92E",
+            "PRINTER" or "PRINTQUEUE" => "\uE749",
+            "CAMERA" or "IMAGE" => "\uE722",
+            "SCSIADAPTER" or "HDC" or "DISKDRIVE" => "\uEDA2",
+            "SECURITYDEVICES" => "\uE72E",
+            _ => "\uE950",
+        };
+
+        public static string Label(string deviceClass) => deviceClass.ToUpperInvariant() switch
+        {
+            "" => "Diğer aygıt",
+            "DISPLAY" => "Ekran kartı",
+            "MONITOR" => "Monitör",
+            "NET" => "Ağ",
+            "MEDIA" => "Ses",
+            "AUDIOPROCESSINGOBJECT" => "Ses işleme",
+            "BLUETOOTH" => "Bluetooth",
+            "USB" => "USB",
+            "HIDCLASS" => "Giriş aygıtı",
+            "MOUSE" => "Fare",
+            "KEYBOARD" => "Klavye",
+            "SCSIADAPTER" or "HDC" => "Depolama",
+            "SECURITYDEVICES" => "Güvenlik",
+            "SYSTEM" => "Yonga seti",
+            "EXTENSION" => "Ek ayar paketi",
+            "WPD" => "Taşınabilir aygıt",
+            "SOFTWARECOMPONENT" => "Yazılım bileşeni",
+            _ => deviceClass,
+        };
+
+        /// <summary>Ekran kartı üreticileri yeni sürümleri kataloğa geç verir; kendi sayfalarına bağlantı gösterilir.</summary>
+        public static (string?, string?) VendorPage(InstalledDevice d)
+        {
+            if (!d.DeviceClass.Equals("Display", StringComparison.OrdinalIgnoreCase)) return (null, null);
+            var id = d.InstanceId.ToUpperInvariant();
+            return id.Contains("VEN_10DE") ? ("NVIDIA sayfası", "https://www.nvidia.com/tr-tr/drivers/")
+                : id.Contains("VEN_1002") ? ("AMD sayfası", "https://www.amd.com/en/support/download/drivers.html")
+                : id.Contains("VEN_8086") ? ("Intel sayfası", "https://www.intel.com/content/www/us/en/download-center/home.html")
+                : ((string?)null, (string?)null);
+        }
+    }
+}
