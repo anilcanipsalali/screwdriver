@@ -43,7 +43,7 @@ namespace Screwdriver
             else
             {
                 ThemeManager.Apply(settings.Theme, settings.Accent);
-                MainWindow = new MainWindow(settings, scan: settings.ScanOnStart || verb == ScanVerb);
+                MainWindow = new MainWindow(settings, scan: settings.ScanOnStart || e.Args.Contains(ScanVerb));
                 MainWindow.Show();
                 ((MainWindow)MainWindow).AfterStart(updated: verb == AppUpdater.UpdatedVerb);
             }

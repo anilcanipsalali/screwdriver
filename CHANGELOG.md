@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.1
+
+- The *Update and reopen* button also works while a scan is running, and shows the download progress.
+
 ## 1.4.0
 
 - New themes: Sand, Gray, Midnight and Black, with previews in Settings.

@@ -166,7 +166,7 @@ namespace Screwdriver.Core
             ["Yeni sürüm: {0}"] = "New version: {0}",
             ["En yeni sürümü kullanıyorsunuz."] = "You have the latest version.",
             ["Denetlenemedi: "] = "Could not check: ",
-            ["Screwdriver {0} indiriliyor…"] = "Downloading Screwdriver {0}…",
+            ["Screwdriver {0} indiriliyor… %{1:0}"] = "Downloading Screwdriver {0}… {1:0}%",
             ["Uygulamanın klasörüne yazılamıyor. Yeni sürümü sayfasından indirin."] = "The app's folder cannot be written to. Download the new version from its page.",
             ["Güncellenemedi; mevcut sürüm yerinde. "] = "Could not update; the current version is still in place. ",
             ["Bilgisayar şimdi yeniden başlatılacak. Açık dosyalarınızı kaydettiniz mi?"] = "The computer will restart now. Have you saved your open files?",
@@ -401,6 +401,7 @@ namespace Screwdriver.Core
             ["Siyah"] = "Black",
             ["Yeni temalar: Kum, Gri, Gece mavisi ve Siyah. Vurgu renkleri yenilendi; İndigo ve Gri eklendi."] = "New themes: Sand, Gray, Midnight and Black. Accent colors were redesigned, with Indigo and Gray added.",
             ["Yedekleme, son yedek aldığınız klasörden başlar."] = "Backing up starts in the folder you last used.",
+            ["Güncelle ve yeniden aç düğmesi, tarama sürerken de çalışır."] = "The Update and reopen button also works while a scan is running.",
         };
     }
 }

@@ -27,6 +27,8 @@ namespace Screwdriver.ViewModels
         private string _cleanupSummary = L.T("Eski sürücüler aranıyor…");
         private bool _isCleanupListOpen;
         private int _newChanges;
+        private bool _isUpdatingApp;
+        private double _appProgress;
         private AppRelease? _appRelease;
         private string _appCheckText = "", _query = "", _copyDone = "";
         private Sheet? _sheet;
@@ -54,9 +56,9 @@ namespace Screwdriver.ViewModels
             CleanupCommand = new Command(_ => _ = ConfirmAndCleanAsync(), () => !IsBusy && CleanupRows.Any(c => c.IsSelected));
             ToggleCleanupListCommand = new Command(_ => { _isCleanupListOpen = !_isCleanupListOpen; Raise(nameof(IsCleanupListOpen)); Raise(nameof(CleanupListText)); });
             OpenDeviceManagerCommand = new Command(_ => Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "devmgmt.msc")) { UseShellExecute = true })?.Dispose());
-            UpdateAppCommand = new Command(_ => _ = UpdateAppAsync(), () => !IsBusy);
+            UpdateAppCommand = new Command(_ => _ = UpdateAppAsync(), () => CanUpdateApp);
             CheckAppCommand = new Command(_ => _ = CheckAppAsync(manual: true), () => !IsBusy);
-            SkipAppCommand = new Command(_ => { AddIgnored(AppKey(_appRelease!)); ShowApp(null); });
+            SkipAppCommand = new Command(_ => { AddIgnored(AppKey(_appRelease!)); ShowApp(null); }, () => !IsUpdatingApp);
             ShowDetailsCommand = new Command(row => ShowDetails(((DeviceRow)row!).Result));
             ShowProblemReportCommand = new Command(_ => Sheet = new ReportSheet(ProblemReport.Create(_results, Firmware, _settings, _messages.ToList())));
             CloseSheetCommand = new Command(_ => { if (Sheet is RestoreSheet { IsChecking: true }) _backup?.Cancel(); Sheet = null; });
@@ -146,7 +148,14 @@ namespace Screwdriver.ViewModels
         public bool IsScanning { get => _isScanning; private set { if (Set(ref _isScanning, value)) BusyChanged(); } }
         public bool IsInstalling { get => _isInstalling; private set { if (Set(ref _isInstalling, value)) BusyChanged(); } }
         public bool IsBackingUp { get => _isBackingUp; private set { if (Set(ref _isBackingUp, value)) BusyChanged(); } }
-        public bool IsBusy => IsScanning || IsInstalling || IsBackingUp;
+        /// <summary>Uygulamanın yeni sürümü iniyor; bitince uygulama yeniden açılacağı için yeni bir iş başlatılmaz.</summary>
+        public bool IsUpdatingApp { get => _isUpdatingApp; private set { if (Set(ref _isUpdatingApp, value)) { BusyChanged(); Raise(nameof(AppUpdateText)); } } }
+        public bool IsBusy => IsScanning || IsInstalling || IsBackingUp || IsUpdatingApp;
+        /// <summary>Üstteki ilerleme çubuğu; uygulama güncellemesi kendi kutusunda gösterilir.</summary>
+        public bool ShowProgress => IsScanning || IsInstalling || IsBackingUp;
+        /// <summary>Yarıda kesilmesi zararlı olabilecek işler sürerken uygulama yeniden açılmaz.</summary>
+        public bool CanUpdateApp => !IsInstalling && !IsBackingUp && !IsUpdatingApp;
+        public double AppProgress { get => _appProgress; private set { if (Set(ref _appProgress, value)) Raise(nameof(AppUpdateText)); } }
         public bool CanCancel => IsScanning || IsBackingUp;
         public bool IsCheckingWindowsUpdate { get => _isCheckingWindowsUpdate; private set => Set(ref _isCheckingWindowsUpdate, value); }
 
@@ -173,7 +182,7 @@ namespace Screwdriver.ViewModels
         public bool HasAppUpdate => _appRelease != null;
         private static readonly bool ManagedByWinget = AppUpdater.IsManagedByWinget(System.Reflection.Assembly.GetExecutingAssembly().Location);
         public bool CanInstallApp => _appRelease?.Url.Length > 0 && !ManagedByWinget;
-        public string AppUpdateText => _appRelease == null ? "" : L.F($"Screwdriver {_appRelease.Version} yayımlandı.") + (ManagedByWinget ? " winget upgrade Screwdriver" : "");
+        public string AppUpdateText => _appRelease == null ? "" : IsUpdatingApp ? L.F($"Screwdriver {_appRelease.Version} indiriliyor… %{AppProgress:0}") : L.F($"Screwdriver {_appRelease.Version} yayımlandı.") + (ManagedByWinget ? " winget upgrade Screwdriver" : "");
         public string AppPage => _appRelease?.Page ?? AppUpdater.Repository;
         public string AppCheckText { get => _appCheckText; private set => Set(ref _appCheckText, value); }
         public bool HasIgnored => _settings.IgnoredUpdateIds.Count > 0;
@@ -752,18 +761,31 @@ namespace Screwdriver.ViewModels
             foreach (var name in new[] { nameof(HasAppUpdate), nameof(CanInstallApp), nameof(AppUpdateText), nameof(AppPage) }) Raise(name);
         }
 
+        /// <summary>
+        /// Yeni sürümü indirip uygulamayı yeniden açar. Tarama hiçbir şeyi değiştirmediği için beklenmez: indirme onunla birlikte
+        /// yürür, başarısız olursa tarama etkilenmez.
+        /// </summary>
         private async Task UpdateAppAsync()
         {
             var release = _appRelease!;
             Notice = "";
-            Progress = 0;
-            ProgressText = L.F($"Screwdriver {release.Version} indiriliyor…");
-            IsInstalling = true;
-            try { await Task.Run(() => new AppUpdater().InstallAsync(release, new Progress<double>(p => Progress = p), CancellationToken.None)); }
-            catch (UnauthorizedAccessException) { Notice = L.T("Uygulamanın klasörüne yazılamıyor. Yeni sürümü sayfasından indirin."); return; }
-            catch (Exception ex) { Notice = L.T("Güncellenemedi; mevcut sürüm yerinde. ") + ex.Message; return; }
-            finally { IsInstalling = false; ProgressText = ""; }
-            Process.Start(new ProcessStartInfo(System.Reflection.Assembly.GetExecutingAssembly().Location, AppUpdater.UpdatedVerb) { UseShellExecute = false })?.Dispose();
+            AppProgress = 0;
+            IsUpdatingApp = true;
+            try
+            {
+                var progress = new Progress<double>(p => AppProgress = p);
+                await Task.Run(() => new AppUpdater().InstallAsync(release, progress, CancellationToken.None));
+            }
+            catch (Exception ex)
+            {
+                IsUpdatingApp = false;
+                Notice = ex is UnauthorizedAccessException ? L.T("Uygulamanın klasörüne yazılamıyor. Yeni sürümü sayfasından indirin.")
+                    : L.T("Güncellenemedi; mevcut sürüm yerinde. ") + ex.Message;
+                return;
+            }
+            // Yarım kalan tarama yeni sürümde baştan yapılır.
+            var arguments = AppUpdater.UpdatedVerb + (IsScanning ? " " + App.ScanVerb : "");
+            Process.Start(new ProcessStartInfo(System.Reflection.Assembly.GetExecutingAssembly().Location, arguments) { UseShellExecute = false })?.Dispose();
             Application.Current.Shutdown();
         }
 
@@ -793,7 +815,7 @@ namespace Screwdriver.ViewModels
             System.Windows.Input.CommandManager.InvalidateRequerySuggested();
         }
 
-        private void BusyChanged() { Raise(nameof(IsBusy)); Raise(nameof(CanCancel)); UpdatesChanged(); }
+        private void BusyChanged() { Raise(nameof(IsBusy)); Raise(nameof(ShowProgress)); Raise(nameof(CanCancel)); UpdatesChanged(); }
 
         private void UpdatesChanged()
         {

@@ -76,7 +76,7 @@ namespace Screwdriver.Services
         /// <summary>Yeni sürümü indirip doğrular ve çalışan dosyanın yerine koyar. Hata olursa mevcut dosya yerinde kalır.</summary>
         public async Task InstallAsync(AppRelease release, IProgress<double> progress, CancellationToken ct)
         {
-            var next = Path.ChangeExtension(_exe, ".new.exe");
+            var next = NewPath(_exe);
             try
             {
                 using (var http = Client(TimeSpan.FromMinutes(10)))
@@ -121,9 +121,17 @@ namespace Screwdriver.Services
         /// <summary>Güncellemeden kalan eski dosyayı siler; eski süreç henüz kapanmadıysa bir sonraki açılışa kalır.</summary>
         public static void DeleteOld(string exe)
         {
-            try { File.Delete(OldPath(exe)); }
+            try
+            {
+                File.Delete(OldPath(exe));
+                // İndirme sırasında uygulama kapatıldıysa yarım kalan dosya; şu an iniyor olabilecek olana dokunulmaz.
+                var partial = NewPath(exe);
+                if (File.Exists(partial) && DateTime.Now - File.GetLastWriteTime(partial) > TimeSpan.FromMinutes(10)) File.Delete(partial);
+            }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
         }
+
+        private static string NewPath(string exe) => Path.ChangeExtension(exe, ".new.exe");
 
         private static string OldPath(string exe) => Path.ChangeExtension(exe, ".old.exe");
 

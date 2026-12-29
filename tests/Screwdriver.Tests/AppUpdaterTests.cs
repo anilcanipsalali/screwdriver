@@ -53,6 +53,18 @@ namespace Screwdriver.Tests
         }
 
         [Fact]
+        public void Leftover_of_an_interrupted_download_is_removed_but_a_running_one_is_not()
+        {
+            string exe = Path.Combine(_folder, "Screwdriver.exe"), partial = Path.Combine(_folder, "Screwdriver.new.exe");
+            File.WriteAllText(partial, "yarım");
+            AppUpdater.DeleteOld(exe);
+            Assert.True(File.Exists(partial));
+            File.SetLastWriteTime(partial, DateTime.Now.AddHours(-1));
+            AppUpdater.DeleteOld(exe);
+            Assert.False(File.Exists(partial));
+        }
+
+        [Fact]
         public void Failed_swap_puts_the_old_file_back()
         {
             var exe = Path.Combine(_folder, "Screwdriver.exe");

@@ -43,7 +43,7 @@
                 </StackPanel>
             </DockPanel>
 
-            <StackPanel Grid.Row="1" Margin="0,16,8,0" Visibility="{Binding IsBusy, Converter={StaticResource Visible}}">
+            <StackPanel Grid.Row="1" Margin="0,16,8,0" Visibility="{Binding ShowProgress, Converter={StaticResource Visible}}">
                 <ProgressBar Value="{Binding Progress, Mode=OneWay}" />
                 <TextBlock Text="{Binding ProgressText}" Style="{StaticResource Sub}" Margin="0,6,0,0" />
             </StackPanel>

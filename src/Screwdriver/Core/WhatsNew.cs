@@ -10,6 +10,10 @@ namespace Screwdriver.Core
         /// <summary>Yeniden eskiye. Her yeni sürümde buraya ve CHANGELOG.md'ye bir bölüm eklenir; testler unutulanı yakalar.</summary>
         public static IReadOnlyList<(Version Version, IReadOnlyList<string> Items)> All => new (Version, IReadOnlyList<string>)[]
         {
+            (new Version(1, 4, 1), new[]
+            {
+                L.T("Güncelle ve yeniden aç düğmesi, tarama sürerken de çalışır."),
+            }),
             (new Version(1, 4, 0), new[]
             {
                 L.T("Yeni temalar: Kum, Gri, Gece mavisi ve Siyah. Vurgu renkleri yenilendi; İndigo ve Gri eklendi."),
