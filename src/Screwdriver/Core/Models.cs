@@ -13,6 +13,8 @@ namespace Screwdriver.Core
         public string Provider { get; set; } = "";
         public Version? DriverVersion { get; set; }
         public DateTime? DriverDate { get; set; }
+        /// <summary>Sürücünün bu aygıta kurulduğu an (yerel saat).</summary>
+        public DateTime? InstallDate { get; set; }
         public string InfName { get; set; } = "";
         public string MatchingId { get; set; } = "";
         public int ProblemCode { get; set; }

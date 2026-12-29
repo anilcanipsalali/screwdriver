@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Screwdriver.Core;
 
 namespace Screwdriver.Services
 {
@@ -35,10 +36,10 @@ namespace Screwdriver.Services
         }, ct);
 
         public static string LastLine(string output) =>
-            output.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0) ?? "ayrıntı yok";
+            output.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0) ?? L.T("ayrıntı yok");
 
         /// <summary>pnputil Windows hata koduyla çıkar; açıklaması kendi çıktısından daha anlaşılırdır.</summary>
-        public static string PnpError(int code) => $"{new Win32Exception(code).Message} (pnputil hatası {code})";
+        public static string PnpError(int code) => L.F($"{new Win32Exception(code).Message} (pnputil hatası {code})");
 
         public static long FolderSize(string folder)
         {

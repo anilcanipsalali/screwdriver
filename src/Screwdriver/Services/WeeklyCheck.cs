@@ -83,6 +83,8 @@ namespace Screwdriver.Services
                 try { await service.ApplyWindowsUpdateAsync(results, CancellationToken.None); }
                 catch (Exception) { /* Katalog sonuçları tek başına da yeterli. */ }
 
+                ChangeTracker.Update(results.Select(r => r.Device).ToList(), History.Load());
+
                 var settings = Settings.Load();
                 var names = Pending(results, settings.IgnoredUpdateIds).ToList();
                 if (settings.CheckNvidia && FindNvidia(results) is { } gpu)
@@ -97,7 +99,7 @@ namespace Screwdriver.Services
                 }
                 log.Updates = names.Count;
                 var failed = results.Count(r => r.Status == DeviceStatus.Failed);
-                if (failed > 0) log.Error = $"{failed} aygıta ulaşılamadı";
+                if (failed > 0) log.Error = L.F($"{failed} aygıta ulaşılamadı");
                 if (names.Count > 0) Notifier.Show(Title(names), Body(names));
             }
             catch (Exception ex) { log.Error = ex.Message; }
@@ -113,10 +115,10 @@ namespace Screwdriver.Services
             .Where(r => r.Status == DeviceStatus.UpdateAvailable && r.Update != null && !ignored.Contains(r.Update.Details.UpdateId))
             .GroupBy(r => r.Update!.Details.UpdateId).Select(g => g.First().Device.Name).OrderBy(n => n).ToList();
 
-        public static string Title(IReadOnlyList<string> names) => names.Count == 1 ? "Yeni bir sürücü var" : $"{names.Count} yeni sürücü var";
+        public static string Title(IReadOnlyList<string> names) => names.Count == 1 ? L.T("Yeni bir sürücü var") : L.F($"{names.Count} yeni sürücü var");
 
         public static string Body(IReadOnlyList<string> names) =>
-            string.Join(", ", names.Take(3)) + (names.Count > 3 ? $" ve {names.Count - 3} aygıt daha" : "") + ". Görmek için tıklayın.";
+            string.Join(", ", names.Take(3)) + (names.Count > 3 ? L.F($" ve {names.Count - 3} aygıt daha") : "") + L.T(". Görmek için tıklayın.");
 
         /// <summary>Seçilen gün ve saatte; bilgisayar o sırada kapalıysa açıldıktan sonra. Yönetici yetkisi kullanmaz.</summary>
         public static XElement TaskXml(string exe, string sid, DateTime now, DayOfWeek day, int hour)
@@ -125,7 +127,7 @@ namespace Screwdriver.Services
             if (first <= now) first = first.AddDays(7);
             XElement E(string name, params object[] content) => new XElement(Ns + name, content);
             return E("Task", new XAttribute("version", "1.2"),
-                E("RegistrationInfo", E("Description", "Haftada bir yeni sürücü olup olmadığına bakar. Screwdriver uygulamasından kapatılabilir.")),
+                E("RegistrationInfo", E("Description", L.T("Haftada bir yeni sürücü olup olmadığına bakar. Screwdriver uygulamasından kapatılabilir."))),
                 E("Triggers", E("CalendarTrigger", E("StartBoundary", first.ToString("s")), E("Enabled", true),
                     E("ScheduleByWeek", E("DaysOfWeek", E(day.ToString())), E("WeeksInterval", 1)))),
                 E("Principals", E("Principal", new XAttribute("id", "Author"), E("UserId", sid), E("LogonType", "InteractiveToken"), E("RunLevel", "LeastPrivilege"))),

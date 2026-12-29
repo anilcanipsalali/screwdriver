@@ -1,5 +1,9 @@
 # Screwdriver
 
+[![Tests](https://github.com/anilcanipsalali/screwdriver/actions/workflows/tests.yml/badge.svg)](https://github.com/anilcanipsalali/screwdriver/actions/workflows/tests.yml)
+
+> **English:** A small, ad-free Windows app that finds driver updates in the Microsoft Update Catalog and Windows Update, installs them after you approve, checks that the device still works, and can roll back, back up, restore and clean up drivers. The interface is available in English and Turkish.
+
 Windows sürücülerini Microsoft'un kendi kaynaklarından güncelleyen, reklamsız ve küçük bir masaüstü uygulaması. Arka planda çalışan hizmeti, başlangıç kaydı, hesabı ya da telemetrisi yoktur; istenirse açılan haftalık denetim yalnızca çalıştığı sürece bellektedir.
 
 ## Nasıl çalışır?
@@ -20,6 +24,10 @@ Geri yükleme yönetici izni ister ve aygıtta daha yeni bir sürücü varsa onu
 
 Bir paket ancak mimarisi ve Windows sürümü uyuyorsa, aygıtı kurulu sürücü kadar özel bir kimlikle destekliyorsa, sürümü daha yeni ve tarihi daha eski değilse önerilir.
 
+## Değişiklik günlüğü
+
+Geçmiş sekmesi, bu uygulamayla yapılanların yanında başka programların değiştirdiği sürücüleri de gösterir. Her taramada sürücülerin sürümü bir öncekiyle karşılaştırılır; değişikliğin zamanı Windows'un aygıt kaydından, yapan program `setupapi.dev.log` dosyasından okunur ve bulunamazsa boş kalır. Windows'la gelen sürücüler listelenmez. Kayıtlar yalnızca bu bilgisayardadır.
+
 ## Sorunlu aygıtlar
 
 Windows'un sorun bildirdiği aygıtlar Tüm aygıtlar sekmesinin başında, nedeni ve denenecek ilk adımla birlikte listelenir.
@@ -34,11 +42,29 @@ Ayarlar sekmesindedir ve varsayılan olarak kapalıdır. Açılınca Görev Zama
 
 ## Ayarlar
 
-Tema (Windows ile aynı, açık, koyu), vurgu rengi, açılışta tarama, haftalık denetim ve geri yükleme noktası. Ayarlar `%LOCALAPPDATA%\Screwdriver\settings.json` dosyasında tutulur.
+Dil (Türkçe, İngilizce), tema (Windows ile aynı, açık, koyu), vurgu rengi, açılışta tarama, NVIDIA denetimi, haftalık denetim, geri yükleme noktası, Başlat menüsü kısayolu ve uygulama güncellemeleri. Ayarlar `%LOCALAPPDATA%\Screwdriver\settings.json` dosyasında tutulur.
 
 Uygulamanın önceki adı DriverUpdater idi; o adla kaydedilen ayarlar, geçmiş, otomatik yedekler ve haftalık görev ilk kullanımda kendiliğinden taşınır. Eski yedek klasörleri de geçerlidir.
 
 Simgenin kaynağı `src/Screwdriver/Assets/logo.svg`; 32 piksel ve altı için `logo-small.svg` kullanılır.
+
+## Uygulamanın kendini güncellemesi
+
+Açılışta GitHub'daki en son sürüme bakılır. Kullanıcı isterse yeni `Screwdriver.exe` indirilir, GitHub'ın verdiği SHA-256 özetiyle doğrulanır ve çalışan dosyanın yerine konur; kendiliğinden hiçbir şey kurulmaz. Dosya ayrıca imzalanmadığı için güvenlik GitHub hesabına dayanır. **Bu özellik yalnızca depo herkese açıksa çalışır.**
+
+Yeni sürüm yayımlamak için `Directory.Build.props` içindeki sürümü artırıp aynı numarayla etiket gönderin; testler geçerse sürüm GitHub'da kendiliğinden oluşur:
+
+```powershell
+git tag v1.1.0
+```
+
+```powershell
+git push origin v1.1.0
+```
+
+## Çeviri
+
+Metinler kodda Türkçe yazılır (`L.T("…")`, `L.F($"…")`, XAML'de `{l:Localize '…'}`); İngilizceleri `Core/EnglishTexts.cs` içindedir. Eksik çeviri testlerde hata verir.
 
 ## Sınırlar
 
@@ -49,7 +75,7 @@ Simgenin kaynağı `src/Screwdriver/Assets/logo.svg`; 32 piksel ve altı için `
 
 ## Gizlilik
 
-Microsoft'a yalnızca donanım model kimlikleri (ör. `PCI\VEN_8086&DEV_15F3`) gönderilir; seri numarası içerebilen aygıt örnek kimlikleri gönderilmez. NVIDIA denetimi açıksa NVIDIA'ya yalnızca ekran kartı modelinin numarası gider.
+Microsoft'a yalnızca donanım model kimlikleri (ör. `PCI\VEN_8086&DEV_15F3`) gönderilir; seri numarası içerebilen aygıt örnek kimlikleri gönderilmez. NVIDIA denetimi açıksa NVIDIA'ya yalnızca ekran kartı modelinin numarası gider. Uygulama güncellemesi denetimi açıksa GitHub'a yalnızca sürüm sorusu gider.
 
 ## Derleme
 

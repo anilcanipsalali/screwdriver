@@ -8,6 +8,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
+using Screwdriver.Core;
 
 namespace Screwdriver.Services
 {
@@ -40,7 +41,7 @@ namespace Screwdriver.Services
             Process process;
             try
             {
-                process = Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, $"{verb} {name} {arguments}")
+                process = Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, $"{verb} {name} {arguments} {App.LanguageOption}{L.Language}")
                 {
                     UseShellExecute = true, Verb = "runas",
                 })!;
@@ -52,7 +53,7 @@ namespace Screwdriver.Services
                 var connected = pipe.WaitForConnectionAsync();
                 var exited = Task.Run(() => process.WaitForExit());
                 await Task.WhenAny(connected, exited);
-                if (!pipe.IsConnected) throw new IOException("Kurulum süreci beklenmedik şekilde kapandı.");
+                if (!pipe.IsConnected) throw new IOException(L.T("Kurulum süreci beklenmedik şekilde kapandı."));
 
                 var finished = false;
                 using var reader = new StreamReader(pipe, Encoding.UTF8);
@@ -61,7 +62,7 @@ namespace Screwdriver.Services
                     var message = Json.Deserialize<WorkerMessage>(line);
                     if (message.Kind == "done") finished = true; else onMessage(message);
                 }
-                if (!finished) throw new IOException("Kurulum süreci tamamlanmadan kapandı.");
+                if (!finished) throw new IOException(L.T("Kurulum süreci tamamlanmadan kapandı."));
                 return true;
             }
         }

@@ -18,10 +18,10 @@ namespace Screwdriver.ViewModels
             var first = group[0];
             Update = first.Update!;
             var others = group.Count - 1;
-            Name = first.Device.Name + (others > 0 ? $"  (+{others} aygıt)" : "");
+            Name = first.Device.Name + (others > 0 ? L.F($"  (+{others} aygıt)") : "");
             Icon = DeviceClasses.Icon(first.Device.DeviceClass);
-            OldVersion = first.Device.DriverVersion?.ToString() ?? "Sürücü yok";
-            OldText = first.Device.HasDriver ? Format(first.Device.DriverVersion, first.Device.DriverDate) : "Sürücü yok";
+            OldVersion = first.Device.DriverVersion?.ToString() ?? L.T("Sürücü yok");
+            OldText = first.Device.HasDriver ? Format(first.Device.DriverVersion, first.Device.DriverDate) : L.T("Sürücü yok");
             NewText = Format(Update.Details.Version, Update.Details.VersionDate);
             Source = string.Join(" · ", new[] { DeviceClasses.Label(first.Device.DeviceClass), Update.Details.Provider, SizeText(Update.SizeBytes) }
                 .Where(s => s.Length > 0));
@@ -57,14 +57,14 @@ namespace Screwdriver.ViewModels
             Name = r.Device.Name;
             Icon = DeviceClasses.Icon(r.Device.DeviceClass);
             Source = string.Join(" · ", new[] { DeviceClasses.Label(r.Device.DeviceClass), r.Device.Provider }.Where(s => s.Length > 0));
-            Version = r.Device.HasDriver ? $"{r.Device.DriverVersion}  ·  {r.Device.DriverDate:dd.MM.yyyy}" : "Sürücü yok";
+            Version = r.Device.HasDriver ? $"{r.Device.DriverVersion}  ·  {r.Device.DriverDate:dd.MM.yyyy}" : L.T("Sürücü yok");
             Tone = r.Status == DeviceStatus.UpdateAvailable ? "accent" : r.Status == DeviceStatus.Failed ? "bad" : "muted";
             Status = r.Status switch
             {
-                DeviceStatus.UpdateAvailable => "Güncelleme var",
-                DeviceStatus.UpToDate => "Katalogda daha yenisi yok",
-                DeviceStatus.NotInCatalog => "Katalogda bulunmuyor",
-                _ => "Denetlenemedi",
+                DeviceStatus.UpdateAvailable => L.T("Güncelleme var"),
+                DeviceStatus.UpToDate => L.T("Katalogda daha yenisi yok"),
+                DeviceStatus.NotInCatalog => L.T("Katalogda bulunmuyor"),
+                _ => L.T("Denetlenemedi"),
             };
             Tip = r.Error;
             (VendorName, VendorUrl) = DeviceClasses.VendorPage(r.Device);
@@ -91,7 +91,7 @@ namespace Screwdriver.ViewModels
             Icon = DeviceClasses.Icon(d.DeviceClass);
             Text = HealthCheck.Describe(d.ProblemCode);
             Advice = r.Status == DeviceStatus.UpdateAvailable && r.Update != null
-                ? "Bu aygıt için Güncellemeler sekmesinde bir sürücü var." : HealthCheck.Advise(d.ProblemCode);
+                ? L.T("Bu aygıt için Güncellemeler sekmesinde bir sürücü var.") : HealthCheck.Advise(d.ProblemCode);
             // Adı bilinmeyen aygıtı üreticinin sitesinde bulmanın tek yolu model kimliğidir.
             Source = d.HasDriver || d.HardwareIds.Count == 0 ? DeviceClasses.Label(d.DeviceClass) : $"{DeviceClasses.Label(d.DeviceClass)} · {d.HardwareIds[d.HardwareIds.Count > 1 ? 1 : 0]}";
         }
@@ -111,11 +111,11 @@ namespace Screwdriver.ViewModels
         public NvidiaRow(InstalledDevice gpu, NvidiaRelease release)
         {
             Name = gpu.Name;
-            Url = release.Url;
+            Url = DeviceClasses.Localized(release.Url);
             Key = KeyOf(release);
             NewText = release.Version + (DateTime.TryParse(release.Released, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? $"  ·  {d:d MMM yyyy}" : "");
             OldText = NvidiaSource.DriverNumber(gpu.DriverVersion) ?? "";
-            Source = "Ekran kartı · NVIDIA" + (release.Size.Length > 0 ? " · " + release.Size : "");
+            Source = L.T("Ekran kartı · NVIDIA") + (release.Size.Length > 0 ? " · " + release.Size : "");
         }
 
         public string Name { get; }
@@ -137,7 +137,7 @@ namespace Screwdriver.ViewModels
         {
             Package = old;
             Name = BackupService.DisplayName(newer);
-            Detail = $"{old.OriginalName} · {old.Version}  (yenisi {newer.Version})";
+            Detail = L.F($"{old.OriginalName} · {old.Version}  (yenisi {newer.Version})");
             Size = UpdateRow.SizeText(old.SizeBytes);
         }
 
@@ -148,20 +148,34 @@ namespace Screwdriver.ViewModels
         public bool IsSelected { get => _isSelected; set => Set(ref _isSelected, value); }
     }
 
+    /// <summary>Geçmiş'teki satır: bu uygulamayla yapılan bir kurulum ya da başka bir programın yaptığı değişiklik.</summary>
     public sealed class HistoryRow
     {
         /// <param name="device">Bu sürücüyü şu an kullanan aygıt; taranmadıysa null.</param>
-        public HistoryRow(HistoryEntry e, InstalledDevice? device = null)
+        public HistoryRow(HistoryEntry e, InstalledDevice? device = null) : this(e.InstalledAt, e.DeviceName, e.OldVersion, e.NewVersion, "")
         {
             Entry = e;
+            RightText = L.T("Geri alındı");
             if (device != null && !e.RolledBack && HealthCheck.IsFault(device.ProblemCode) && device.ProblemCode != e.OldProblem) Problem = HealthCheck.Describe(device.ProblemCode);
-            Change = $"{(e.OldVersion.Length > 0 ? e.OldVersion : "Sürücü yok")}  →  {e.NewVersion}";
-            When = DateTime.TryParse(e.InstalledAt, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d.ToString("d MMM yyyy HH:mm") : "";
         }
 
-        public HistoryEntry Entry { get; }
+        public HistoryRow(DriverChange c) : this(c.At, c.DeviceName, c.OldVersion, c.NewVersion, c.Cause) => RightText = L.T("Screwdriver dışında değişti");
+
+        private HistoryRow(string at, string device, string oldVersion, string newVersion, string cause)
+        {
+            DeviceName = device;
+            Change = $"{(oldVersion.Length > 0 ? oldVersion : L.T("Sürücü yok"))}  →  {newVersion}";
+            At = DateTime.TryParse(at, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : DateTime.MinValue;
+            When = (At > DateTime.MinValue ? At.ToString("d MMM yyyy HH:mm") : "") + (cause.Length > 0 ? "  ·  " + cause : "");
+        }
+
+        /// <summary>Başka programların yaptığı değişikliklerde boş kayıttır.</summary>
+        public HistoryEntry Entry { get; } = new HistoryEntry { RolledBack = true };
+        public string DeviceName { get; }
         public string Change { get; }
+        public DateTime At { get; }
         public string When { get; }
+        public string RightText { get; } = "";
         /// <summary>Güncellemeden sonra ortaya çıkan sorun; yoksa boş.</summary>
         public string Problem { get; } = "";
         public bool CanRollback => !Entry.RolledBack;
@@ -188,34 +202,37 @@ namespace Screwdriver.ViewModels
 
         public static string Label(string deviceClass) => deviceClass.ToUpperInvariant() switch
         {
-            "" => "Diğer aygıt",
-            "DISPLAY" => "Ekran kartı",
-            "MONITOR" => "Monitör",
-            "NET" => "Ağ",
-            "MEDIA" => "Ses",
-            "AUDIOPROCESSINGOBJECT" => "Ses işleme",
+            "" => L.T("Diğer aygıt"),
+            "DISPLAY" => L.T("Ekran kartı"),
+            "MONITOR" => L.T("Monitör"),
+            "NET" => L.T("Ağ"),
+            "MEDIA" => L.T("Ses"),
+            "AUDIOPROCESSINGOBJECT" => L.T("Ses işleme"),
             "BLUETOOTH" => "Bluetooth",
             "USB" => "USB",
-            "HIDCLASS" => "Giriş aygıtı",
-            "MOUSE" => "Fare",
-            "KEYBOARD" => "Klavye",
-            "SCSIADAPTER" or "HDC" => "Depolama",
-            "SECURITYDEVICES" => "Güvenlik",
-            "SYSTEM" => "Yonga seti",
-            "EXTENSION" => "Ek ayar paketi",
-            "WPD" => "Taşınabilir aygıt",
-            "SOFTWARECOMPONENT" => "Yazılım bileşeni",
+            "HIDCLASS" => L.T("Giriş aygıtı"),
+            "MOUSE" => L.T("Fare"),
+            "KEYBOARD" => L.T("Klavye"),
+            "SCSIADAPTER" or "HDC" => L.T("Depolama"),
+            "SECURITYDEVICES" => L.T("Güvenlik"),
+            "SYSTEM" => L.T("Yonga seti"),
+            "EXTENSION" => L.T("Ek ayar paketi"),
+            "WPD" => L.T("Taşınabilir aygıt"),
+            "SOFTWARECOMPONENT" => L.T("Yazılım bileşeni"),
             _ => deviceClass,
         };
+
+        /// <summary>NVIDIA'nın sayfaları iki dilde de vardır.</summary>
+        public static string Localized(string nvidiaPage) => L.Language == L.Turkish ? nvidiaPage.Replace("/en-us/", "/tr-tr/") : nvidiaPage;
 
         /// <summary>Ekran kartı üreticileri yeni sürümleri kataloğa geç verir; kendi sayfalarına bağlantı gösterilir.</summary>
         public static (string?, string?) VendorPage(InstalledDevice d)
         {
             if (!d.DeviceClass.Equals("Display", StringComparison.OrdinalIgnoreCase)) return (null, null);
             var id = d.InstanceId.ToUpperInvariant();
-            return id.Contains("VEN_10DE") ? ("NVIDIA sayfası", "https://www.nvidia.com/tr-tr/drivers/")
-                : id.Contains("VEN_1002") ? ("AMD sayfası", "https://www.amd.com/en/support/download/drivers.html")
-                : id.Contains("VEN_8086") ? ("Intel sayfası", "https://www.intel.com/content/www/us/en/download-center/home.html")
+            return id.Contains("VEN_10DE") ? (L.T("NVIDIA sayfası"), DeviceClasses.Localized("https://www.nvidia.com/en-us/drivers/"))
+                : id.Contains("VEN_1002") ? (L.T("AMD sayfası"), "https://www.amd.com/en/support/download/drivers.html")
+                : id.Contains("VEN_8086") ? (L.T("Intel sayfası"), "https://www.intel.com/content/www/us/en/download-center/home.html")
                 : ((string?)null, (string?)null);
         }
     }

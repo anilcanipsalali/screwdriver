@@ -48,20 +48,20 @@ namespace Screwdriver.Services
                 for (var i = 0; i < updateIds.Count; i++)
                 {
                     try { ready.Add(await PrepareAsync(catalog, http, updateIds[i], work, i, updateIds.Count).ConfigureAwait(false)); }
-                    catch (Exception ex) { Result(updateIds[i], "failed", "İndirilemedi: " + ex.Message); }
+                    catch (Exception ex) { Result(updateIds[i], "failed", L.T("İndirilemedi: ") + ex.Message); }
                 }
                 if (ready.Count == 0) return;
 
                 if (createRestorePoint)
                 {
-                    Progress("", 50, "Geri yükleme noktası oluşturuluyor…");
+                    Progress("", 50, L.T("Geri yükleme noktası oluşturuluyor…"));
                     Warn(TryCreateRestorePoint());
                 }
 
                 for (var i = 0; i < ready.Count; i++)
                 {
                     var (details, folder) = ready[i];
-                    Progress(details.UpdateId, 55 + 45 * i / ready.Count, $"Kuruluyor: {details.Title}");
+                    Progress(details.UpdateId, 55 + 45 * i / ready.Count, L.F($"Kuruluyor: {details.Title}"));
                     try { Install(details, folder); }
                     catch (Exception ex) { Result(details.UpdateId, "failed", ex.Message); }
                 }
@@ -76,7 +76,7 @@ namespace Screwdriver.Services
         /// <summary>Yeni paketi kaldırır; Windows depodaki önceki sürücüye döner.</summary>
         public void Rollback(string infName)
         {
-            Progress("", 10, "Önceki sürücü hazırlanıyor…");
+            Progress("", 10, L.T("Önceki sürücü hazırlanıyor…"));
             var store = BackupService.GetStoreAsync(CancellationToken.None).GetAwaiter().GetResult().ToDictionary(p => p.InfName, StringComparer.OrdinalIgnoreCase);
             var before = Snapshot();
             var users = before.Values.Where(d => d.InfName.Equals(infName, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -84,7 +84,7 @@ namespace Screwdriver.Services
             var entries = IsThirdParty(infName) && store.TryGetValue(infName, out var package)
                 ? History.FindRollback(history, package, users.Select(d => d.Name).ToList()) : new List<HistoryEntry>();
             if (entries.Count == 0)
-                throw new InvalidOperationException("Bu sürücü artık kullanılmıyor; yerine başka bir sürüm kurulmuş olabilir. Hiçbir şey değiştirilmedi.");
+                throw new InvalidOperationException(L.T("Bu sürücü artık kullanılmıyor; yerine başka bir sürüm kurulmuş olabilir. Hiçbir şey değiştirilmedi."));
 
             var backups = entries.Select(e => e.Backup).Where(b => b.Length > 0).Distinct().ToList();
             foreach (var e in entries)
@@ -95,10 +95,10 @@ namespace Screwdriver.Services
                     ? store.TryGetValue(e.OldInf, out var old) && History.IsVersion(old, e.OldVersion)
                     : e.OldInf.Length == 0 || File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "INF", e.OldInf));
                 if (!available)
-                    throw new InvalidOperationException($"Önceki sürücü ({e.OldInf}) artık Windows'ta yok; geri alınamıyor.");
+                    throw new InvalidOperationException(L.F($"Önceki sürücü ({e.OldInf}) artık Windows'ta yok; geri alınamıyor."));
             }
 
-            Progress("", 30, "Önceki sürücüye dönülüyor…");
+            Progress("", 30, L.T("Önceki sürücüye dönülüyor…"));
             var targets = users.Select(d => d.InstanceId).ToList();
             var code = Tools.Run("pnputil.exe", $"/delete-driver {infName} /uninstall", out _);
             if (code != 0 && code != 3010) throw new InvalidOperationException(Tools.PnpError(code));
@@ -109,7 +109,7 @@ namespace Screwdriver.Services
             // Eski sürücü artık yeniden kullanımda; yedeği başka kayıt kullanmıyorsa silinir.
             foreach (var name in backups.Where(b => history.All(e => e.Backup != b))) Tools.TryDeleteFolder(BackupPath(name));
 
-            Progress("", 70, "Aygıt denetleniyor…");
+            Progress("", 70, L.T("Aygıt denetleniyor…"));
             var (now, faults) = HealthCheck.Settle(before, targets, onlyNew: false, Snapshot, Wait);
             var restored = targets.Where(now.ContainsKey).Select(id => now[id]).ToList();
             _send(new WorkerMessage
@@ -122,13 +122,13 @@ namespace Screwdriver.Services
 
         private async Task<(CatalogDetails, string)> PrepareAsync(CatalogClient catalog, HttpClient http, string id, string work, int index, int total)
         {
-            Progress(id, 50 * index / total, "Paket bilgisi alınıyor…");
+            Progress(id, 50 * index / total, L.T("Paket bilgisi alınıyor…"));
             var details = await catalog.GetDetailsAsync(id, CancellationToken.None).ConfigureAwait(false);
             var file = (await catalog.GetFilesAsync(id, CancellationToken.None).ConfigureAwait(false))
                 .FirstOrDefault(f => f.Url.EndsWith(".cab", StringComparison.OrdinalIgnoreCase))
-                ?? throw new InvalidOperationException("Katalog bu paket için dosya vermedi.");
+                ?? throw new InvalidOperationException(L.T("Katalog bu paket için dosya vermedi."));
             var url = SafeDownloadUrl(file.Url);
-            if (file.Sha256.Length == 0) throw new InvalidOperationException("Katalog dosya özetini vermedi; doğrulanamayan paket kurulmaz.");
+            if (file.Sha256.Length == 0) throw new InvalidOperationException(L.T("Katalog dosya özetini vermedi; doğrulanamayan paket kurulmaz."));
 
             var cab = Path.Combine(work, index + ".cab");
             using (var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false))
@@ -147,7 +147,7 @@ namespace Screwdriver.Services
                     var percent = length > 0 ? (int)(100 * done / length) : 0;
                     if (percent == lastPercent) continue;
                     lastPercent = percent;
-                    Progress(id, (50 * index + percent / 2) / total, $"İndiriliyor: {details.Title} (%{percent})");
+                    Progress(id, (50 * index + percent / 2) / total, L.F($"İndiriliyor: {details.Title} (%{percent})"));
                 }
             }
 
@@ -155,15 +155,15 @@ namespace Screwdriver.Services
             using (var stream = File.OpenRead(cab))
             {
                 if (Convert.ToBase64String(sha.ComputeHash(stream)) != file.Sha256)
-                    throw new InvalidOperationException("İndirilen dosyanın özeti Microsoft'un verdiğiyle eşleşmiyor.");
+                    throw new InvalidOperationException(L.T("İndirilen dosyanın özeti Microsoft'un verdiğiyle eşleşmiyor."));
             }
 
             var folder = Path.Combine(work, index.ToString());
             Directory.CreateDirectory(folder);
             if (Tools.Run("expand.exe", $"-F:* \"{cab}\" \"{folder}\"", out var output) != 0)
-                throw new InvalidOperationException("Paket açılamadı: " + Tools.LastLine(output));
+                throw new InvalidOperationException(L.T("Paket açılamadı: ") + Tools.LastLine(output));
             if (!Directory.EnumerateFiles(folder, "*.inf", SearchOption.AllDirectories).Any())
-                throw new InvalidOperationException("Pakette sürücü (.inf) bulunamadı.");
+                throw new InvalidOperationException(L.T("Pakette sürücü (.inf) bulunamadı."));
             return (details, folder);
         }
 
@@ -175,9 +175,9 @@ namespace Screwdriver.Services
             var used = new HashSet<string>();
             try
             {
-                Progress(details.UpdateId, 0, $"Kuruluyor: {details.Title}", keepPercent: true);
+                Progress(details.UpdateId, 0, L.F($"Kuruluyor: {details.Title}"), keepPercent: true);
                 var added = AddDriver($"\"{folder}\\*.inf\" /subdirs");
-                Progress(details.UpdateId, 0, "Aygıtın çalıştığı denetleniyor…", keepPercent: true);
+                Progress(details.UpdateId, 0, L.T("Aygıtın çalıştığı denetleniyor…"), keepPercent: true);
                 var targets = added.Applied ? supported.Select(d => d.InstanceId).ToList() : new List<string>();
                 var (now, faults) = HealthCheck.Settle(before, targets, onlyNew: true, Snapshot, Wait);
 
@@ -187,8 +187,8 @@ namespace Screwdriver.Services
                 if (changed.Count == 0 && faults.Count == 0)
                 {
                     Result(details.UpdateId, "unchanged", reboot
-                        ? "Kuruldu, yeniden başlatınca etkinleşecek."
-                        : "Windows mevcut sürücüyü daha uygun buldu; değişiklik yapılmadı.", reboot);
+                        ? L.T("Kuruldu, yeniden başlatınca etkinleşecek.")
+                        : L.T("Windows mevcut sürücüyü daha uygun buldu; değişiklik yapılmadı."), reboot);
                     return;
                 }
 
@@ -198,7 +198,7 @@ namespace Screwdriver.Services
                 {
                     Kind = "result", UpdateId = details.UpdateId, Outcome = faults.Count > 0 ? "problem" : "installed", RebootRequired = reboot,
                     Version = version, Inf = changed.FirstOrDefault()?.InfName ?? "",
-                    Text = faults.Count > 0 ? FaultText(faults) : $"{version} sürümü kuruldu.",
+                    Text = faults.Count > 0 ? FaultText(faults) : L.F($"{version} sürümü kuruldu."),
                 });
             }
             finally { foreach (var name in backups.Values.Where(n => !used.Contains(n))) Tools.TryDeleteFolder(BackupPath(name)); }
@@ -207,14 +207,14 @@ namespace Screwdriver.Services
         /// <summary>Yedek klasöründeki paketleri kurar. Windows, aygıtta daha yenisi varsa onu değiştirmez.</summary>
         public void Restore(string folder, bool createRestorePoint)
         {
-            var manifest = BackupService.Load(folder) ?? throw new InvalidOperationException("Yedek klasörü okunamadı: " + folder);
+            var manifest = BackupService.Load(folder) ?? throw new InvalidOperationException(L.T("Yedek klasörü okunamadı: ") + folder);
             // Uzantı paketleri, asıl sürücüler yerleştikten sonra eklenir.
             var packages = manifest.Packages.OrderBy(p => p.DeviceClass.Equals("Extension", StringComparison.OrdinalIgnoreCase) ? 1 : 0)
                 .Select(p => (Item: p, Inf: BackupService.InfPath(folder, p))).ToList();
 
             if (createRestorePoint)
             {
-                Progress("", 0, "Geri yükleme noktası oluşturuluyor…");
+                Progress("", 0, L.T("Geri yükleme noktası oluşturuluyor…"));
                 Warn(TryCreateRestorePoint());
             }
 
@@ -223,12 +223,12 @@ namespace Screwdriver.Services
             for (var i = 0; i < packages.Count; i++)
             {
                 var (item, inf) = packages[i];
-                Progress("", 5 + 90 * i / packages.Count, $"Geri yükleniyor ({i + 1} / {packages.Count}): {item.Name}");
+                Progress("", 5 + 90 * i / packages.Count, L.F($"Geri yükleniyor ({i + 1} / {packages.Count}): {item.Name}"));
                 try { reboot |= AddDriver($"\"{inf}\"").Reboot; }
                 catch (Exception ex) { _send(new WorkerMessage { Kind = "result", UpdateId = item.Folder, Name = item.Name, Outcome = "failed", Text = ex.Message }); }
             }
 
-            Progress("", 95, "Aygıtların çalıştığı denetleniyor…");
+            Progress("", 95, L.T("Aygıtların çalıştığı denetleniyor…"));
             var (now, faults) = HealthCheck.Settle(before, Array.Empty<string>(), onlyNew: true, Snapshot, Wait);
             var changed = Changed(before, now, includeNew: true);
             reboot |= changed.Any(d => HealthCheck.NeedsReboot(d.ProblemCode));
@@ -239,7 +239,7 @@ namespace Screwdriver.Services
                 _send(new WorkerMessage
                 {
                     Kind = "result", UpdateId = d.InstanceId, Name = d.Name, Outcome = fault == null ? "installed" : "problem", Inf = d.InfName,
-                    Text = (fault == null ? "" : fault.Text + "\n") + ( before.TryGetValue(d.InstanceId, out var old) && old.HasDriver ? $"{old.DriverVersion}  →  {d.DriverVersion}" : $"Sürücü yok  →  {d.DriverVersion}"),
+                    Text = (fault == null ? "" : fault.Text + "\n") + ( before.TryGetValue(d.InstanceId, out var old) && old.HasDriver ? $"{old.DriverVersion}  →  {d.DriverVersion}" : L.F($"Sürücü yok  →  {d.DriverVersion}")),
                 });
             }
             if (reboot) _send(new WorkerMessage { Kind = "progress", Percent = 100, RebootRequired = true });
@@ -248,19 +248,19 @@ namespace Screwdriver.Services
         /// <summary>Eski sürücü paketlerini siler. Arayüzün listesine güvenilmez; silinebilecekler burada yeniden belirlenir.</summary>
         public void Clean(IReadOnlyList<string> infNames)
         {
-            Progress("", 0, "Sürücü deposu okunuyor…");
+            Progress("", 0, L.T("Sürücü deposu okunuyor…"));
             var store = BackupService.GetStoreAsync(CancellationToken.None).GetAwaiter().GetResult();
             var removable = DriverPackage.Superseded(store, History.NeededInfs(History.Load())).ToDictionary(p => p.Old.InfName, p => p.Old, StringComparer.OrdinalIgnoreCase);
             for (var i = 0; i < infNames.Count; i++)
             {
                 var message = new WorkerMessage { Kind = "result", UpdateId = infNames[i], Name = infNames[i], Outcome = "failed" };
-                if (!IsThirdParty(infNames[i]) || !removable.TryGetValue(infNames[i], out var package)) message.Text = "Bu paket silinebilecekler arasında değil; dokunulmadı.";
+                if (!IsThirdParty(infNames[i]) || !removable.TryGetValue(infNames[i], out var package)) message.Text = L.T("Bu paket silinebilecekler arasında değil; dokunulmadı.");
                 else
                 {
-                    Progress("", 100 * i / infNames.Count, $"Siliniyor ({i + 1} / {infNames.Count}): {package.OriginalName} {package.Version}");
+                    Progress("", 100 * i / infNames.Count, L.F($"Siliniyor ({i + 1} / {infNames.Count}): {package.OriginalName} {package.Version}"));
                     // /force verilmez: Windows, takılı olmayan bir aygıtın bile kullandığı paketi silmeyi reddeder.
                     var code = Tools.Run("pnputil.exe", $"/delete-driver {package.InfName}", out _);
-                    if (code == 0) message.Outcome = "removed"; else message.Text = "Silinmedi: " + Tools.PnpError(code);
+                    if (code == 0) message.Outcome = "removed"; else message.Text = L.T("Silinmedi: ") + Tools.PnpError(code);
                 }
                 _send(message);
             }
@@ -311,7 +311,7 @@ namespace Screwdriver.Services
             var backups = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var inf in devices.Select(d => d.InfName).Where(IsThirdParty).Distinct(StringComparer.OrdinalIgnoreCase))
             {
-                Progress("", 0, "Eski sürücü yedekleniyor…", keepPercent: true);
+                Progress("", 0, L.T("Eski sürücü yedekleniyor…"), keepPercent: true);
                 var name = $"{DateTime.Now:yyyyMMdd-HHmmss}-{Path.GetFileNameWithoutExtension(inf)}";
                 string? error;
                 try
@@ -325,7 +325,7 @@ namespace Screwdriver.Services
                 else
                 {
                     Tools.TryDeleteFolder(BackupPath(name));
-                    Warn($"Eski sürücü ({inf}) yedeklenemedi, kuruluma devam edildi: {error}");
+                    Warn(L.F($"Eski sürücü ({inf}) yedeklenemedi, kuruluma devam edildi: {error}"));
                 }
             }
             return backups;
@@ -365,7 +365,7 @@ namespace Screwdriver.Services
             var uri = new UriBuilder(url) { Scheme = Uri.UriSchemeHttps, Port = 443 }.Uri;
             var trusted = new[] { ".windowsupdate.com", ".microsoft.com" };
             if (!trusted.Any(t => uri.Host.EndsWith(t, StringComparison.OrdinalIgnoreCase)))
-                throw new InvalidOperationException("İndirme adresi Microsoft'a ait değil: " + uri.Host);
+                throw new InvalidOperationException(L.T("İndirme adresi Microsoft'a ait değil: ") + uri.Host);
             return uri;
         }
 
@@ -385,7 +385,7 @@ namespace Screwdriver.Services
         /// <returns>Sorun varsa kullanıcıya gösterilecek açıklama, yoksa null.</returns>
         private static string? TryCreateRestorePoint()
         {
-            const string advice = " Kuruluma devam edildi; eski sürücüye Geçmiş sekmesinden dönebilirsiniz.";
+            var advice = L.T(" Kuruluma devam edildi; eski sürücüye Geçmiş sekmesinden dönebilirsiniz.");
             try
             {
                 var before = LastRestorePoint();
@@ -396,11 +396,11 @@ namespace Screwdriver.Services
                 args["EventType"] = 100;       // BEGIN_SYSTEM_CHANGE
                 using var result = restore.InvokeMethod("CreateRestorePoint", args, null);
                 var code = Convert.ToInt32(result["ReturnValue"]);
-                if (code != 0) return $"Geri yükleme noktası oluşturulamadı (hata {code}; Sistem Koruması kapalı olabilir)." + advice;
+                if (code != 0) return L.F($"Geri yükleme noktası oluşturulamadı (hata {code}; Sistem Koruması kapalı olabilir).") + advice;
                 return LastRestorePoint() > before ? null
-                    : "Windows yeni geri yükleme noktası oluşturmadı; son 24 saatte bir tane varsa yenisini atlar." + advice;
+                    : L.T("Windows yeni geri yükleme noktası oluşturmadı; son 24 saatte bir tane varsa yenisini atlar.") + advice;
             }
-            catch (Exception ex) { return "Geri yükleme noktası oluşturulamadı: " + ex.Message + advice; }
+            catch (Exception ex) { return L.T("Geri yükleme noktası oluşturulamadı: ") + ex.Message + advice; }
         }
 
         private static long LastRestorePoint()

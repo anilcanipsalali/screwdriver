@@ -7,6 +7,7 @@ using System.Windows.Interop;
 using System.Windows.Threading;
 using Screwdriver.Services;
 using Screwdriver.ViewModels;
+using Screwdriver.Core;
 
 namespace Screwdriver
 {
@@ -21,16 +22,26 @@ namespace Screwdriver
             DataContext = _model;
             SourceInitialized += (_, _) => PaintTitleBar();
             ThemeManager.Changed += PaintTitleBar;
+            Closed += (_, _) => { ThemeManager.Changed -= PaintTitleBar; _model.Stop(); };
             Loaded += async (_, _) => await Task.WhenAll(scan ? _model.ScanAsync() : Task.CompletedTask, _model.LoadBackupSummaryAsync());
         }
+
+        public bool HasScanned => _model.HasScanned;
+
+        public void ShowSettings() => SettingsTab.IsChecked = true;
+
+        /// <summary>Yalnızca uygulama açılışında; dil değişince yinelenmez.</summary>
+        public void AfterStart(bool updated) => _ = _model.AfterStartAsync(updated);
+
+        private void HistorySeen(object sender, RoutedEventArgs e) => _model.MarkHistorySeen();
 
         protected override void OnClosing(CancelEventArgs e)
         {
             base.OnClosing(e);
             if (!_model.IsInstalling && !_model.IsBackingUp) return;
             e.Cancel = true;
-            MessageBox.Show(this, _model.IsBackingUp ? "Yedekleme sürüyor. Bitmesini bekleyin ya da önce İptal'e basın."
-                : "Sürücü kurulumu sürüyor. Bittiğinde pencereyi kapatabilirsiniz.", Title, MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, _model.IsBackingUp ? L.T("Yedekleme sürüyor. Bitmesini bekleyin ya da önce İptal'e basın.")
+                : L.T("Sürücü kurulumu sürüyor. Bittiğinde pencereyi kapatabilirsiniz."), Title, MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
         /// <summary>Sonuç ekranı Enter ya da Esc ile kapanabilsin.</summary>

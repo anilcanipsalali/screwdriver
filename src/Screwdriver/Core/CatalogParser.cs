@@ -16,7 +16,7 @@ namespace Screwdriver.Core
     /// <summary>Katalog "Too many search requests" yanıtını 200 koduyla verir.</summary>
     public sealed class CatalogThrottledException : Exception
     {
-        public CatalogThrottledException() : base("Katalog çok fazla arama yapıldığını bildirdi. Birkaç dakika sonra yeniden tarayın.") { }
+        public CatalogThrottledException() : base(L.T("Katalog çok fazla arama yapıldığını bildirdi. Birkaç dakika sonra yeniden tarayın.")) { }
     }
 
     /// <summary>Microsoft Update Catalog'un resmi bir API'si yok; HTML yanıtları burada ayrıştırılır.</summary>
@@ -51,14 +51,14 @@ namespace Screwdriver.Core
             }
 
             if (entries.Count == 0 && html.IndexOf("noResultText", StringComparison.OrdinalIgnoreCase) < 0)
-                throw new CatalogFormatException("Katalog beklenmeyen bir arama yanıtı verdi.");
+                throw new CatalogFormatException(L.T("Katalog beklenmeyen bir arama yanıtı verdi."));
             return entries;
         }
 
         public static CatalogDetails ParseDetails(string html, string updateId)
         {
             var ids = Regex.Match(html, @"id=""driverhwIDs""[^>]*>(.*?)(?: id=""|$)", Opt);
-            if (!ids.Success) throw new CatalogFormatException("Katalog paketin donanım listesini vermedi.");
+            if (!ids.Success) throw new CatalogFormatException(L.T("Katalog paketin donanım listesini vermedi."));
 
             return new CatalogDetails
             {

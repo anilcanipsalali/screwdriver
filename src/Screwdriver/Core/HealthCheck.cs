@@ -28,28 +28,28 @@ namespace Screwdriver.Core
 
         public static string Describe(int code) => code switch
         {
-            1 or 18 or 28 => "Windows bu aygıt için çalışan bir sürücü bulamıyor",
-            10 or 37 => "Aygıt başlatılamıyor",
-            12 => "Aygıt gereken sistem kaynaklarını alamıyor",
-            3 or 19 or 39 or 41 => "Windows sürücüyü yükleyemiyor",
-            31 or 32 => "Aygıt düzgün çalışmıyor",
-            43 => "Aygıt sorun bildirdiği için Windows onu durdurdu",
-            14 or 38 => "Değişikliğin tamamlanması için yeniden başlatma bekleniyor",
-            48 => "Windows bu sürücüyü sorunlu olduğu bilindiği için engelledi",
-            52 => "Windows sürücünün imzasını doğrulayamıyor",
-            _ => "Windows bu aygıtta sorun bildiriyor",
-        } + $" (kod {code}).";
+            1 or 18 or 28 => L.T("Windows bu aygıt için çalışan bir sürücü bulamıyor"),
+            10 or 37 => L.T("Aygıt başlatılamıyor"),
+            12 => L.T("Aygıt gereken sistem kaynaklarını alamıyor"),
+            3 or 19 or 39 or 41 => L.T("Windows sürücüyü yükleyemiyor"),
+            31 or 32 => L.T("Aygıt düzgün çalışmıyor"),
+            43 => L.T("Aygıt sorun bildirdiği için Windows onu durdurdu"),
+            14 or 38 => L.T("Değişikliğin tamamlanması için yeniden başlatma bekleniyor"),
+            48 => L.T("Windows bu sürücüyü sorunlu olduğu bilindiği için engelledi"),
+            52 => L.T("Windows sürücünün imzasını doğrulayamıyor"),
+            _ => L.T("Windows bu aygıtta sorun bildiriyor"),
+        } + L.F($" (kod {code}).");
 
         /// <summary>Kullanıcının deneyebileceği ilk adım.</summary>
         public static string Advise(int code) => code switch
         {
-            14 or 38 => "Bilgisayarı yeniden başlatın.",
-            1 or 18 or 28 => "Güncellemeler sekmesinde bu aygıt için sürücü yoksa üreticinin sitesinden kurun.",
-            43 => "Aygıtı çıkarıp takın ya da bilgisayarı kapatıp açın. Sürerse sürücü ya da donanım arızalı olabilir.",
-            48 => "Üreticinin daha yeni bir sürücüsünü kurun.",
-            52 => "Üreticinin imzalı sürücüsünü kurun; Windows'un imza denetimini kapatmayın.",
-            3 or 10 or 12 or 19 or 31 or 32 or 37 or 39 or 41 => "Bilgisayarı yeniden başlatın. Sürerse sürücüyü güncelleyin ya da önceki sürüme dönün.",
-            _ => "Ayrıntılar için Aygıt Yöneticisi'ne bakın.",
+            14 or 38 => L.T("Bilgisayarı yeniden başlatın."),
+            1 or 18 or 28 => L.T("Güncellemeler sekmesinde bu aygıt için sürücü yoksa üreticinin sitesinden kurun."),
+            43 => L.T("Aygıtı çıkarıp takın ya da bilgisayarı kapatıp açın. Sürerse sürücü ya da donanım arızalı olabilir."),
+            48 => L.T("Üreticinin daha yeni bir sürücüsünü kurun."),
+            52 => L.T("Üreticinin imzalı sürücüsünü kurun; Windows'un imza denetimini kapatmayın."),
+            3 or 10 or 12 or 19 or 31 or 32 or 37 or 39 or 41 => L.T("Bilgisayarı yeniden başlatın. Sürerse sürücüyü güncelleyin ya da önceki sürüme dönün."),
+            _ => L.T("Ayrıntılar için Aygıt Yöneticisi'ne bakın."),
         };
 
         public static bool DriverChanged(InstalledDevice old, InstalledDevice now) =>
@@ -66,7 +66,7 @@ namespace Screwdriver.Core
                 var expected = targets.Contains(old.InstanceId);
                 if (!now.TryGetValue(old.InstanceId, out var device))
                 {
-                    if (expected) faults.Add(new DeviceFault(old, "Aygıt artık görünmüyor."));
+                    if (expected) faults.Add(new DeviceFault(old, L.T("Aygıt artık görünmüyor.")));
                 }
                 else if ((expected || DriverChanged(old, device)) && IsFault(device.ProblemCode) && !(onlyNew && device.ProblemCode == old.ProblemCode))
                     faults.Add(new DeviceFault(device, Describe(device.ProblemCode)));

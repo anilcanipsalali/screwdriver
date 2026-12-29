@@ -18,6 +18,8 @@ namespace Screwdriver.Services
         private static readonly Guid DriverProps = new Guid("a8b865dd-2e3d-4094-ad97-e593a70c75d6");
         private static readonly Guid StatusProps = new Guid("4340a6c5-93fa-4706-972c-7b648008a5a7");
 
+        private static readonly Guid InstallProps = new Guid("83da6326-97a6-4088-9453-a1923f573b29");
+
         public static IReadOnlyList<InstalledDevice> GetDevices()
         {
             var set = SetupDiGetClassDevsW(IntPtr.Zero, null, IntPtr.Zero, DIGCF_PRESENT | DIGCF_ALLCLASSES);
@@ -42,11 +44,12 @@ namespace Screwdriver.Services
             return new InstalledDevice
             {
                 InstanceId = id.ToString(),
-                Name = name.Length > 0 ? name : "Bilinmeyen aygıt",
+                Name = name.Length > 0 ? name : L.T("Bilinmeyen aygıt"),
                 DeviceClass = GetString(set, ref info, DeviceProps, 9),
                 HardwareIds = GetList(set, ref info, DeviceProps, 3),
                 CompatibleIds = GetList(set, ref info, DeviceProps, 4),
                 DriverDate = GetDate(set, ref info, DriverProps, 2),
+                InstallDate = GetDate(set, ref info, InstallProps, 100)?.ToLocalTime(),
                 DriverVersion = Versions.Parse(GetString(set, ref info, DriverProps, 3)),
                 InfName = GetString(set, ref info, DriverProps, 5),
                 MatchingId = GetString(set, ref info, DriverProps, 8),

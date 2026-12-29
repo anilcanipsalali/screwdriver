@@ -91,7 +91,7 @@ namespace Screwdriver.Services
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 result.Status = DeviceStatus.Failed;
-                result.Error = ex is TaskCanceledException ? "Katalog zamanında yanıt vermedi." : ex.Message;
+                result.Error = ex is TaskCanceledException ? L.T("Katalog zamanında yanıt vermedi.") : ex.Message;
             }
             return result;
         }

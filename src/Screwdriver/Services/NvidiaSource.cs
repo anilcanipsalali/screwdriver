@@ -28,7 +28,7 @@ namespace Screwdriver.Services
         private const string SeriesUrl = "https://www.nvidia.com/Download/API/lookupValueSearch.aspx?TypeID=3";
         private const string DriverUrl = "https://gfwsl.geforce.com/services_toolkit/services/com/nvidia/services/AjaxDriverService.php" +
             "?func=DriverManualLookup&psfid={0}&pfid={1}&osID={2}&languageCode=1033&beta=0&isWHQL=0&dltype=-1&dch=1&upCRD=0&qnf=0&sort1=0&numberOfResults=1";
-        private const string DownloadPage = "https://www.nvidia.com/tr-tr/drivers/";
+        private const string DownloadPage = "https://www.nvidia.com/en-us/drivers/";
         private static readonly TimeSpan CacheTime = TimeSpan.FromHours(6);
 
         public sealed class CacheEntry
@@ -116,7 +116,7 @@ namespace Screwdriver.Services
         /// <summary>Servisten gelen adres yalnızca NVIDIA'nın kendi sitesiyse açılır.</summary>
         private static string SafePage(string url) =>
             Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && uri.Host.EndsWith(".nvidia.com", StringComparison.OrdinalIgnoreCase)
-                ? uri.AbsoluteUri.Replace("/en-us/", "/tr-tr/") : DownloadPage;
+                ? uri.AbsoluteUri : DownloadPage;
 
         private static async Task<string> GetAsync(HttpClient http, string url, CancellationToken ct)
         {

@@ -11,7 +11,7 @@ namespace Screwdriver.Services
         public static string Create(IReadOnlyList<DeviceResult> results, string windowsUpdateState)
         {
             var text = new StringBuilder();
-            text.AppendLine($"Sürücü taraması - {DateTime.Now:g} - Windows yapı {Environment.OSVersion.Version.Build}");
+            text.AppendLine(L.F($"Sürücü taraması - {DateTime.Now:g} - Windows yapı {Environment.OSVersion.Version.Build}"));
             text.AppendLine($"Windows Update: {windowsUpdateState}");
             foreach (var group in results.GroupBy(r => r.Status).OrderBy(g => g.Key == DeviceStatus.UpdateAvailable ? 0 : (int)g.Key + 1))
             {

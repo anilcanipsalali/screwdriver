@@ -37,7 +37,7 @@ namespace Screwdriver.Services
             try
             {
                 var (code, _) = await Tools.RunAsync("pnputil.exe", $"/enum-drivers /devices /format xml /output-file \"{file}\"", ct).ConfigureAwait(false);
-                if (code != 0 || !File.Exists(file)) throw new InvalidOperationException("Windows'un bu sürümü sürücü listesini gereken biçimde vermiyor.");
+                if (code != 0 || !File.Exists(file)) throw new InvalidOperationException(L.T("Windows'un bu sürümü sürücü listesini gereken biçimde vermiyor."));
                 var packages = DriverPackage.Parse(XDocument.Load(file));
                 foreach (var p in packages) ReadStore(p);
                 return packages;
@@ -48,14 +48,14 @@ namespace Screwdriver.Services
         public static async Task<BackupResult> CreateAsync(string parent, IProgress<(double Percent, string Text)> progress, CancellationToken ct)
         {
             var packages = await GetPackagesAsync(ct).ConfigureAwait(false);
-            if (packages.Count == 0) throw new InvalidOperationException("Yedeklenecek üretici sürücüsü bulunamadı.");
+            if (packages.Count == 0) throw new InvalidOperationException(L.T("Yedeklenecek üretici sürücüsü bulunamadı."));
             var total = Math.Max(1, packages.Sum(p => p.SizeBytes));
             CheckFreeSpace(parent, total);
 
             var now = DateTime.Now;
             var folder = Path.Combine(parent, $"DriverBackup_{now:yyyy-MM-dd_HHmmss}");
             var excess = packages.Max(p => folder.Length + p.FolderName.Length + p.LongestPath + 2) - MaxPath;
-            if (excess > 0) throw new IOException($"Seçilen klasörün yolu çok uzun. En az {excess} karakter daha kısa bir yol seçin, örneğin doğrudan diskin kökünü.");
+            if (excess > 0) throw new IOException(L.F($"Seçilen klasörün yolu çok uzun. En az {excess} karakter daha kısa bir yol seçin, örneğin doğrudan diskin kökünü."));
 
             var result = new BackupResult
             {
@@ -70,14 +70,14 @@ namespace Screwdriver.Services
                 for (var i = 0; i < packages.Count; i++)
                 {
                     var p = packages[i];
-                    var text = $"Yedekleniyor ({i + 1} / {packages.Count}): {DisplayName(p)}";
+                    var text = L.F($"Yedekleniyor ({i + 1} / {packages.Count}): {DisplayName(p)}");
                     var target = Path.Combine(folder, p.FolderName);
                     var export = ExportAsync(p.InfName, target, ct);
                     do progress.Report((100.0 * Math.Min(total, done + Tools.FolderSize(target)) / total, text));
                     while (await Task.WhenAny(export, Task.Delay(400)).ConfigureAwait(false) != export);
 
                     var error = await export.ConfigureAwait(false);
-                    if (error == null && !File.Exists(Path.Combine(target, p.OriginalName))) error = "Dışa aktarılan pakette .inf dosyası yok.";
+                    if (error == null && !File.Exists(Path.Combine(target, p.OriginalName))) error = L.T("Dışa aktarılan pakette .inf dosyası yok.");
                     if (error != null)
                     {
                         Tools.TryDeleteFolder(target);
@@ -94,7 +94,7 @@ namespace Screwdriver.Services
                     }
                     done += p.SizeBytes;
                 }
-                if (result.Manifest.Packages.Count == 0) throw new IOException("Hiçbir sürücü yedeklenemedi: " + result.Failures[0].Error);
+                if (result.Manifest.Packages.Count == 0) throw new IOException(L.T("Hiçbir sürücü yedeklenemedi: ") + result.Failures[0].Error);
 
                 CopyApp(folder);
                 Json.Write(Path.Combine(folder, ManifestName), result.Manifest);
@@ -116,7 +116,7 @@ namespace Screwdriver.Services
         {
             if (new[] { item.Folder, item.Inf }.Any(n => n.Trim('.', ' ').Length == 0 || n.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
                 || !item.Inf.EndsWith(".inf", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("Yedek dosyası bozuk: " + item.Folder);
+                throw new InvalidOperationException(L.T("Yedek dosyası bozuk: ") + item.Folder);
             return Path.Combine(folder, item.Folder, item.Inf);
         }
 
@@ -136,7 +136,7 @@ namespace Screwdriver.Services
         {
             0 => p.OriginalName,
             1 => p.Devices[0],
-            _ => $"{p.Devices[0]}  (+{p.Devices.Count - 1} aygıt)",
+            _ => L.F($"{p.Devices[0]}  (+{p.Devices.Count - 1} aygıt)"),
         };
 
         /// <summary>Format sonrasında internet olmadan da geri yüklenebilsin.</summary>
@@ -153,7 +153,7 @@ namespace Screwdriver.Services
             if (root.StartsWith(@"\\", StringComparison.Ordinal)) return; // Ağ paylaşımının boş alanı önceden bilinmez.
             var free = new DriveInfo(root).AvailableFreeSpace;
             needed += needed / 20;
-            if (free < needed) throw new IOException($"{root} sürücüsünde yeterli yer yok: yaklaşık {needed / 1e9:0.#} GB gerekiyor, {free / 1e9:0.#} GB boş.");
+            if (free < needed) throw new IOException(L.F($"{root} sürücüsünde yeterli yer yok: yaklaşık {needed / 1e9:0.#} GB gerekiyor, {free / 1e9:0.#} GB boş."));
         }
 
         private static void ReadStore(DriverPackage p)

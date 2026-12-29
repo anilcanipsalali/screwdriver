@@ -1,0 +1,32 @@
+# v1.2.0 gibi bir etiket gönderilince testleri çalıştırır ve Screwdriver.exe'yi yeni sürüm olarak yayımlar.
+# Uygulamanın kendini güncelleme özelliği buradaki dosyayı ve GitHub'ın hesapladığı SHA-256 özetini kullanır.
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Check that the tag matches the app version
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content Directory.Build.props)).Project.PropertyGroup.Version
+          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "Tag $env:GITHUB_REF_NAME does not match version $version in Directory.Build.props" }
+      - run: dotnet test -c Release
+      - run: dotnet build src/Screwdriver -c Release -o publish
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: gh release create $env:GITHUB_REF_NAME publish/Screwdriver.exe --title "Screwdriver $env:GITHUB_REF_NAME" --generate-notes --verify-tag

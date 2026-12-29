@@ -4,7 +4,9 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Windows;
 using System.Windows.Media;
+using Screwdriver.Core;
 using Screwdriver.Services;
 
 namespace Screwdriver.ViewModels
@@ -59,28 +61,50 @@ namespace Screwdriver.ViewModels
         {
             _settings = settings;
             _notify = notify;
-            Themes = Choice.List(new (string, string, Brush?)[] { (ThemeManager.System, "Windows ile aynı", null), (ThemeManager.Light, "Açık", null), (ThemeManager.Dark, "Koyu", null) },
+            Themes = Choice.List(new (string, string, Brush?)[] { (ThemeManager.System, L.T("Windows ile aynı"), null), (ThemeManager.Light, L.T("Açık"), null), (ThemeManager.Dark, L.T("Koyu"), null) },
                 settings.Theme, value => { _settings.Theme = value; SaveLook(); });
+            Languages = Choice.List(new (string, string, Brush?)[] { (L.System, L.T("Windows ile aynı"), null), (L.Turkish, "Türkçe", null), (L.English, "English", null) },
+                settings.Language, value =>
+                {
+                    _settings.Language = value;
+                    _settings.Save();
+                    Application.Current.Dispatcher.InvokeAsync(() => App.Reopen(_settings));
+                });
             Accents = Choice.List(ThemeManager.Accents.Select(a => (a.Key, a.Label, (Brush?)a.Swatch)), settings.Accent, value => { _settings.Accent = value; SaveLook(); });
-            Days = Choice.List(new[] { "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz" }.Select((label, i) => (((i + 1) % 7).ToString(), label, (Brush?)null)),
+            Days = Choice.List(new[] { L.T("Pzt"), L.T("Sal"), L.T("Çar"), L.T("Per"), L.T("Cum"), L.T("Cmt"), L.T("Paz") }.Select((label, i) => (((i + 1) % 7).ToString(), label, (Brush?)null)),
                 settings.CheckDay.ToString(), value => { _settings.CheckDay = int.Parse(value); Reschedule(); });
-            Hours = Choice.List(new[] { 9, 12, 15, 18, 21 }.Select(h => (h.ToString(), $"{h:00}.00", (Brush?)null)),
+            Hours = Choice.List(new[] { 9, 12, 15, 18, 21 }.Select(h => (h.ToString(), $"{h:00}{(L.Language == L.Turkish ? "." : ":")}00", (Brush?)null)),
                 settings.CheckHour.ToString(), value => { _settings.CheckHour = int.Parse(value); Reschedule(); });
 
-            Guard("Haftalık denetim güncellenemedi: ", () => WeeklyCheck.FollowApp(_settings));
+            Guard(L.T("Haftalık denetim güncellenemedi: "), () => WeeklyCheck.FollowApp(_settings));
+            Guard(L.T("Başlat menüsü kısayolu güncellenemedi: "), StartMenu.FollowApp);
             LoadWeeklyCheck();
         }
 
+        public IReadOnlyList<Choice> Languages { get; }
         public IReadOnlyList<Choice> Themes { get; }
         public IReadOnlyList<Choice> Accents { get; }
         public IReadOnlyList<Choice> Days { get; }
         public IReadOnlyList<Choice> Hours { get; }
-        public string About { get; } = $"Screwdriver {Assembly.GetExecutingAssembly().GetName().Version.ToString(2)} · Reklamsız, hesapsız, telemetrisiz.";
+        public string About { get; } = L.F($"Screwdriver {Assembly.GetExecutingAssembly().GetName().Version.ToString(2)} · Reklamsız, hesapsız, telemetrisiz.");
 
         public bool ScanOnStart
         {
             get => _settings.ScanOnStart;
             set { _settings.ScanOnStart = value; _settings.Save(); Raise(nameof(ScanOnStart)); }
+        }
+
+        public bool CheckApp
+        {
+            get => _settings.CheckApp;
+            set { _settings.CheckApp = value; _settings.Save(); Raise(nameof(CheckApp)); }
+        }
+
+        /// <summary>Doğru kaynak kısayolun kendisidir; ayrıca kaydedilmez.</summary>
+        public bool IsInStartMenu
+        {
+            get => StartMenu.Exists;
+            set { Guard(L.T("Başlat menüsü kısayolu ayarlanamadı: "), value ? StartMenu.Add : StartMenu.Remove); Raise(nameof(IsInStartMenu)); }
         }
 
         public bool CheckNvidia
@@ -101,12 +125,12 @@ namespace Screwdriver.ViewModels
             get => _isWeekly;
             set
             {
-                Guard("Haftalık denetim ayarlanamadı: ", () =>
+                Guard(L.T("Haftalık denetim ayarlanamadı: "), () =>
                 {
                     if (!value) { WeeklyCheck.Disable(); return; }
                     WeeklyCheck.Enable(_settings);
-                    try { Notifier.Show("Haftalık denetim açık", "Yeni bir sürücü bulunursa böyle bir bildirim göreceksiniz."); }
-                    catch (Exception ex) { _notify("Haftalık denetim açıldı ama Windows bildirimi gösterilemedi: " + ex.Message); }
+                    try { Notifier.Show(L.T("Haftalık denetim açık"), L.T("Yeni bir sürücü bulunursa böyle bir bildirim göreceksiniz.")); }
+                    catch (Exception ex) { _notify(L.T("Haftalık denetim açıldı ama Windows bildirimi gösterilemedi: ") + ex.Message); }
                 });
                 LoadWeeklyCheck();
             }
@@ -123,21 +147,21 @@ namespace Screwdriver.ViewModels
         private void Reschedule()
         {
             _settings.Save();
-            if (_isWeekly) Guard("Haftalık denetim ayarlanamadı: ", () => WeeklyCheck.Enable(_settings));
+            if (_isWeekly) Guard(L.T("Haftalık denetim ayarlanamadı: "), () => WeeklyCheck.Enable(_settings));
             LoadWeeklyCheck();
         }
 
         private void LoadWeeklyCheck()
         {
             DateTime? next = null;
-            Guard("Görev Zamanlayıcı okunamadı: ", () => next = WeeklyCheck.NextRun());
+            Guard(L.T("Görev Zamanlayıcı okunamadı: "), () => next = WeeklyCheck.NextRun());
             _isWeekly = next != null;
             var last = CheckLog.Load();
             var result = last == null || !DateTime.TryParse(last.At, out var at) ? ""
-                : $"\nSon denetim: {at:d MMMM HH:mm}, " + (last.Updates > 0 ? $"{last.Updates} yeni sürücü" : last.Error.Length > 0 ? "tamamlanamadı" : "yeni sürücü yok");
+                : L.F($"\nSon denetim: {at:d MMMM HH:mm}, ") + (last.Updates > 0 ? L.F($"{last.Updates} yeni sürücü") : last.Error.Length > 0 ? L.T("tamamlanamadı") : L.T("yeni sürücü yok"));
             WeeklyCheckText = next == null
-                ? "Haftada bir penceresiz tarar, yalnızca yeni sürücü varsa bildirir. Hiçbir şeyi kendiliğinden kurmaz."
-                : $"Sonraki denetim: {next:d MMMM dddd HH:mm}. Bilgisayar kapalıysa açıldıktan sonra yapılır.{result}";
+                ? L.T("Haftada bir penceresiz tarar, yalnızca yeni sürücü varsa bildirir. Hiçbir şeyi kendiliğinden kurmaz.")
+                : L.F($"Sonraki denetim: {next:d MMMM dddd HH:mm}. Bilgisayar kapalıysa açıldıktan sonra yapılır.{result}");
             Raise(nameof(IsWeeklyCheckOn));
         }
 

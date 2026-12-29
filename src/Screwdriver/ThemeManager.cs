@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 using Microsoft.Win32;
+using Screwdriver.Core;
 
 namespace Screwdriver
 {
@@ -45,7 +46,7 @@ namespace Screwdriver
         public static bool IsDark { get; private set; } = true;
 
         /// <summary>Ayarlar ekranında gösterilecek vurgu renkleri.</summary>
-        public static IEnumerable<(string Key, string Label, Brush Swatch)> Accents => AccentColors.Select(a => (a.Key, a.Label, Parse(a.Dark[0])));
+        public static IEnumerable<(string Key, string Label, Brush Swatch)> Accents => AccentColors.Select(a => (a.Key, L.T(a.Label), Parse(a.Dark[0])));
 
         public static void Apply(string theme, string accent)
         {

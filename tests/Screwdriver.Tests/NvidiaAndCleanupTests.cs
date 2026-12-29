@@ -30,7 +30,7 @@ namespace Screwdriver.Tests
         public void Release_is_read()
         {
             var r = NvidiaSource.ParseRelease(Reply("621.47", "https://www.nvidia.com/en-us/drivers/details/288950/"))!;
-            Assert.Equal(("621.47", "2026-12-01", "1.04 GB", "https://www.nvidia.com/tr-tr/drivers/details/288950/"), (r.Version, r.Released, r.Size, r.Url));
+            Assert.Equal(("621.47", "2026-12-01", "1.04 GB", "https://www.nvidia.com/en-us/drivers/details/288950/"), (r.Version, r.Released, r.Size, r.Url));
         }
 
         [Theory]
