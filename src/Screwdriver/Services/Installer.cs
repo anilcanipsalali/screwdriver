@@ -18,7 +18,7 @@ namespace Screwdriver.Services
     /// Yönetici olarak çalışan kısım. Arayüzden yalnızca paket kimliği alır; paketi kendisi indirir,
     /// özetini doğrular ve pnputil ile kurar. İmza denetimini Windows yapar, bu denetim hiç kapatılmaz.
     /// </summary>
-    public sealed class Installer
+    public sealed partial class Installer
     {
         private const int BackupsPerDevice = 2;
         private readonly Action<WorkerMessage> _send;
@@ -131,25 +131,14 @@ namespace Screwdriver.Services
             if (file.Sha256.Length == 0) throw new InvalidOperationException(L.T("Katalog dosya özetini vermedi; doğrulanamayan paket kurulmaz."));
 
             var cab = Path.Combine(work, index + ".cab");
-            using (var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false))
+            var lastPercent = -1;
+            await Downloader.DownloadAsync(http, url, cab, (done, length) =>
             {
-                response.EnsureSuccessStatusCode();
-                var length = response.Content.Headers.ContentLength ?? 0;
-                using var source = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
-                using var target = File.Create(cab);
-                var buffer = new byte[1 << 17];
-                long done = 0;
-                int read, lastPercent = -1;
-                while ((read = await source.ReadAsync(buffer, 0, buffer.Length).ConfigureAwait(false)) > 0)
-                {
-                    await target.WriteAsync(buffer, 0, read).ConfigureAwait(false);
-                    done += read;
-                    var percent = length > 0 ? (int)(100 * done / length) : 0;
-                    if (percent == lastPercent) continue;
-                    lastPercent = percent;
-                    Progress(id, (50 * index + percent / 2) / total, L.F($"İndiriliyor: {details.Title} (%{percent})"));
-                }
-            }
+                var percent = length > 0 ? (int)(100 * done / length) : 0;
+                if (percent == lastPercent) return;
+                lastPercent = percent;
+                Progress(id, (50 * index + percent / 2) / total, L.F($"İndiriliyor: {details.Title} (%{percent})"));
+            }, CancellationToken.None).ConfigureAwait(false);
 
             using (var sha = SHA256.Create())
             using (var stream = File.OpenRead(cab))
@@ -167,38 +156,55 @@ namespace Screwdriver.Services
             return (details, folder);
         }
 
-        private void Install(CatalogDetails details, string folder)
+        private void Install(CatalogDetails details, string folder) =>
+            Apply(details.UpdateId, details.Version, Snapshot(), d => UpdateMatcher.SupportsDevice(d, details, ScanService.Architecture), () =>
+            {
+                Progress(details.UpdateId, 0, L.F($"Kuruluyor: {details.Title}"), keepPercent: true);
+                var added = AddDriver($"\"{folder}\\*.inf\" /subdirs");
+                return new Applied(added.Reboot, added.Applied, added.Inf, null);
+            }, L.T("Windows mevcut sürücüyü daha uygun buldu; değişiklik yapılmadı."));
+
+        /// <summary>Kurulum adımının bildirdiği: yeniden başlatma, bir aygıta uygulandı mı, depodaki adı (biliniyorsa) ve hata.</summary>
+        public sealed class Applied
         {
-            var before = Snapshot();
-            var supported = before.Values.Where(d => UpdateMatcher.SupportsDevice(d, details, ScanService.Architecture)).ToList();
+            public Applied(bool reboot, bool isApplied, string? inf, string? error) => (Reboot, IsApplied, Inf, Error) = (reboot, isApplied, inf, error);
+            public bool Reboot { get; }
+            public bool IsApplied { get; }
+            public string? Inf { get; }
+            public string? Error { get; }
+        }
+
+        /// <summary>Eski sürücüleri yedekler, kurar, aygıtların çalıştığını denetler, geçmişe yazar ve sonucu bildirir.</summary>
+        private void Apply(string id, Version? expected, IReadOnlyDictionary<string, InstalledDevice> before, Func<InstalledDevice, bool> supports, Func<Applied> install, string unchanged)
+        {
+            var supported = before.Values.Where(supports).ToList();
             var backups = BackupOldDrivers(supported);
             var used = new HashSet<string>();
             try
             {
-                Progress(details.UpdateId, 0, L.F($"Kuruluyor: {details.Title}"), keepPercent: true);
-                var added = AddDriver($"\"{folder}\\*.inf\" /subdirs");
-                Progress(details.UpdateId, 0, L.T("Aygıtın çalıştığı denetleniyor…"), keepPercent: true);
-                var targets = added.Applied ? supported.Select(d => d.InstanceId).ToList() : new List<string>();
+                var added = install();
+                Progress(id, 0, L.T("Aygıtın çalıştığı denetleniyor…"), keepPercent: true);
+                var targets = added.IsApplied ? supported.Select(d => d.InstanceId).ToList() : new List<string>();
                 var (now, faults) = HealthCheck.Settle(before, targets, onlyNew: true, Snapshot, Wait);
 
-                var changed = Changed(before, now, includeNew: false);
+                // Sonuçta asıl aygıt gösterilsin diye onlar başa alınır.
+                var changed = Changed(before, now, includeNew: false).OrderByDescending(d => supported.Any(s => s.InstanceId == d.InstanceId)).ToList();
                 var reboot = added.Reboot || changed.Any(d => HealthCheck.NeedsReboot(d.ProblemCode));
-                changed.AddRange(Vanished(faults, now, added.Inf, details));
+                changed.AddRange(Vanished(faults, now, added.Inf, expected));
                 if (changed.Count == 0 && faults.Count == 0)
                 {
-                    Result(details.UpdateId, "unchanged", reboot
-                        ? L.T("Kuruldu, yeniden başlatınca etkinleşecek.")
-                        : L.T("Windows mevcut sürücüyü daha uygun buldu; değişiklik yapılmadı."), reboot);
+                    if (added.Error != null) Result(id, "failed", added.Error);
+                    else Result(id, "unchanged", reboot ? L.T("Kuruldu, yeniden başlatınca etkinleşecek.") : unchanged, reboot);
                     return;
                 }
 
-                if (changed.Count > 0) used.UnionWith(Record(details.UpdateId, changed, before, backups));
-                var version = (changed.FirstOrDefault()?.DriverVersion ?? details.Version)?.ToString() ?? "";
+                if (changed.Count > 0) used.UnionWith(Record(id, changed, before, backups));
+                var version = (changed.FirstOrDefault()?.DriverVersion ?? expected)?.ToString() ?? "";
                 _send(new WorkerMessage
                 {
-                    Kind = "result", UpdateId = details.UpdateId, Outcome = faults.Count > 0 ? "problem" : "installed", RebootRequired = reboot,
+                    Kind = "result", UpdateId = id, Outcome = faults.Count > 0 || added.Error != null ? "problem" : "installed", RebootRequired = reboot,
                     Version = version, Inf = changed.FirstOrDefault()?.InfName ?? "",
-                    Text = faults.Count > 0 ? FaultText(faults) : L.F($"{version} sürümü kuruldu."),
+                    Text = faults.Count > 0 ? FaultText(faults) : added.Error ?? L.F($"{version} sürümü kuruldu."),
                 });
             }
             finally { foreach (var name in backups.Values.Where(n => !used.Contains(n))) Tools.TryDeleteFolder(BackupPath(name)); }
@@ -278,10 +284,10 @@ namespace Screwdriver.Services
             .ToList();
 
         /// <summary>Kurulumdan sonra kaybolan aygıtlar. Yeni sürücüyü kullanıyor sayılır ki Geçmiş'ten geri alınabilsinler.</summary>
-        private static IEnumerable<InstalledDevice> Vanished(IEnumerable<DeviceFault> faults, IReadOnlyDictionary<string, InstalledDevice> now, string? inf, CatalogDetails details) =>
-            inf == null || details.Version == null ? Enumerable.Empty<InstalledDevice>() : faults
+        private static IEnumerable<InstalledDevice> Vanished(IEnumerable<DeviceFault> faults, IReadOnlyDictionary<string, InstalledDevice> now, string? inf, Version? version) =>
+            inf == null || version == null ? Enumerable.Empty<InstalledDevice>() : faults
                 .Where(f => !now.ContainsKey(f.Device.InstanceId) && !f.Device.InfName.Equals(inf, StringComparison.OrdinalIgnoreCase))
-                .Select(f => new InstalledDevice { InstanceId = f.Device.InstanceId, Name = f.Device.Name, DriverVersion = details.Version, InfName = inf });
+                .Select(f => new InstalledDevice { InstanceId = f.Device.InstanceId, Name = f.Device.Name, DriverVersion = version, InfName = inf });
 
         private static string FaultText(IReadOnlyList<DeviceFault> faults) =>
             string.Join("\n", faults.Select(f => faults.Count > 1 ? $"{f.Device.Name}: {f.Text}" : f.Text).Distinct());
@@ -411,8 +417,8 @@ namespace Screwdriver.Services
             return points.Cast<ManagementObject>().Select(p => Convert.ToInt64(p["SequenceNumber"])).DefaultIfEmpty(0).Max();
         }
 
-        private void Progress(string id, int percent, string text, bool keepPercent = false) =>
-            _send(new WorkerMessage { Kind = "progress", UpdateId = id, Percent = _percent = keepPercent ? _percent : percent, Text = text });
+        private void Progress(string id, int percent, string text, bool keepPercent = false, bool canCancel = false) =>
+            _send(new WorkerMessage { Kind = "progress", UpdateId = id, Percent = _percent = keepPercent ? _percent : percent, Text = text, CanCancel = canCancel });
 
         private void Warn(string? text)
         {

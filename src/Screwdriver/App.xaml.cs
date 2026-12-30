@@ -25,7 +25,7 @@ namespace Screwdriver
             var settings = Settings.Load();
             L.Use(e.Args.FirstOrDefault(a => a.StartsWith(LanguageOption, StringComparison.Ordinal))?.Substring(LanguageOption.Length) ?? settings.Language);
 
-            if (verb == ElevatedWorker.InstallVerb || verb == ElevatedWorker.RollbackVerb || verb == ElevatedWorker.RestoreVerb || verb == ElevatedWorker.CleanVerb)
+            if (ElevatedWorker.IsVerb(verb))
             {
                 ShutdownMode = ShutdownMode.OnExplicitShutdown;
                 Shutdown(await Task.Run(() => ElevatedWorker.Run(e.Args)));

@@ -10,6 +10,11 @@ namespace Screwdriver.Core
         /// <summary>Yeniden eskiye. Her yeni sürümde buraya ve CHANGELOG.md'ye bir bölüm eklenir; testler unutulanı yakalar.</summary>
         public static IReadOnlyList<(Version Version, IReadOnlyList<string> Items)> All => new (Version, IReadOnlyList<string>)[]
         {
+            (new Version(1, 6, 0), new[]
+            {
+                L.T("NVIDIA ekran kartı sürücüleri artık uygulamadan indirilip kurulabilir. Yalnızca ekran sürücüsü kurulur, öncekine Geçmiş sekmesinden dönülebilir."),
+                L.T("Yarıda kesilen indirmeler kaldığı yerden sürer."),
+            }),
             (new Version(1, 5, 0), new[]
             {
                 L.T("Tarama daha hızlı ve hiç bekletmiyor: sonuçlar hemen görünür, kalanlar arka planda tamamlanır."),

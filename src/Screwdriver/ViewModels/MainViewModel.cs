@@ -17,7 +17,7 @@ namespace Screwdriver.ViewModels
     {
         private readonly Settings _settings;
         private IReadOnlyList<DeviceResult> _results = Array.Empty<DeviceResult>();
-        private CancellationTokenSource? _scan, _backup;
+        private CancellationTokenSource? _scan, _backup, _download;
         private bool _isScanning, _isInstalling, _isBackingUp, _isCheckingWindowsUpdate, _hasScanned, _hasInstalled;
         private string _status = L.T("Henüz tarama yapılmadı"), _progressText = "", _notice = "", _backupSummary = L.T("Sürücüler sayılıyor…");
         private double _progress;
@@ -27,7 +27,7 @@ namespace Screwdriver.ViewModels
         private string _cleanupSummary = L.T("Eski sürücüler aranıyor…");
         private bool _isCleanupListOpen;
         private int _newChanges;
-        private bool _isUpdatingApp, _mergeAfterInstall;
+        private bool _isUpdatingApp, _mergeAfterInstall, _canCancelInstall;
         private double _appProgress;
         private AppRelease? _appRelease;
         private string _appCheckText = "", _query = "", _copyDone = "";
@@ -40,7 +40,7 @@ namespace Screwdriver.ViewModels
             _settings = settings;
             Preferences = new SettingsViewModel(settings, text => Notice = text);
             ScanCommand = new Command(_ => _ = ScanAsync(), () => !IsBusy);
-            CancelCommand = new Command(_ => (IsBackingUp ? _backup : _scan)?.Cancel(), () => CanCancel);
+            CancelCommand = new Command(_ => Cancel(), () => CanCancel);
             InstallCommand = new Command(_ => _ = InstallAsync(), () => !IsBusy && Updates.Any(u => u.IsSelected));
             SelectAllCommand = new Command(_ => ToggleAll(), () => !IsBusy);
             IgnoreCommand = new Command(row => Ignore((UpdateRow)row!), () => !IsBusy);
@@ -52,6 +52,7 @@ namespace Screwdriver.ViewModels
             CloseReportCommand = new Command(_ => Report = null);
             BackupCommand = new Command(_ => _ = PickAndBackupAsync(), () => !IsBusy);
             RestoreCommand = new Command(_ => _ = PickAndRestoreAsync(), () => !IsBusy);
+            InstallNvidiaCommand = new Command(_ => _ = ConfirmAndInstallNvidiaAsync(Nvidia!), () => !IsBusy && Nvidia is { CanInstall: true });
             IgnoreNvidiaCommand = new Command(_ => { AddIgnored(Nvidia!.Key); ShowNvidia(); }, () => !IsBusy);
             CleanupCommand = new Command(_ => _ = ConfirmAndCleanAsync(), () => !IsBusy && CleanupRows.Any(c => c.IsSelected));
             ToggleCleanupListCommand = new Command(_ => { _isCleanupListOpen = !_isCleanupListOpen; Raise(nameof(IsCleanupListOpen)); Raise(nameof(CleanupListText)); });
@@ -108,6 +109,7 @@ namespace Screwdriver.ViewModels
         public Command ShowWhatsNewCommand { get; }
         public Command CopySheetCommand { get; }
         public Command ClearSearchCommand { get; }
+        public Command InstallNvidiaCommand { get; }
         public Command IgnoreNvidiaCommand { get; }
         public Command CleanupCommand { get; }
         public Command ToggleCleanupListCommand { get; }
@@ -156,7 +158,9 @@ namespace Screwdriver.ViewModels
         /// <summary>Yarıda kesilmesi zararlı olabilecek işler sürerken uygulama yeniden açılmaz.</summary>
         public bool CanUpdateApp => !IsInstalling && !IsBackingUp && !IsUpdatingApp;
         public double AppProgress { get => _appProgress; private set { if (Set(ref _appProgress, value)) Raise(nameof(AppUpdateText)); } }
-        public bool CanCancel => IsScanning || IsBackingUp;
+        public bool CanCancel => IsScanning || IsBackingUp || CanCancelInstall;
+        /// <summary>Kurulumun yalnızca indirme aşaması iptal edilebilir.</summary>
+        private bool CanCancelInstall { get => _canCancelInstall; set { if (Set(ref _canCancelInstall, value)) BusyChanged(); } }
         public bool IsCheckingWindowsUpdate { get => _isCheckingWindowsUpdate; private set { if (Set(ref _isCheckingWindowsUpdate, value)) Raise(nameof(BackgroundText)); } }
 
         /// <summary>NVIDIA'nın sitesindeki yeni sürüm; yoksa null.</summary>
@@ -357,7 +361,7 @@ namespace Screwdriver.ViewModels
         {
             var gpu = WeeklyCheck.FindNvidia(_results);
             Nvidia = gpu != null && _nvidiaRelease != null && NvidiaSource.IsNewer(_nvidiaRelease, gpu.DriverVersion)
-                && !_settings.IgnoredUpdateIds.Contains(NvidiaRow.KeyOf(_nvidiaRelease)) ? new NvidiaRow(gpu, _nvidiaRelease) : null;
+                && !_settings.IgnoredUpdateIds.Contains(NvidiaSource.KeyOf(_nvidiaRelease.Version)) ? new NvidiaRow(gpu, _nvidiaRelease) : null;
         }
 
         /// <summary>Aygıtların şu anki sürücülerini okur; ağ kullanmaz.</summary>
@@ -435,6 +439,57 @@ namespace Screwdriver.ViewModels
                 if (items[r].Kind == ResultKind.Unchanged || items[r].Kind == ResultKind.Installed || items[r].Kind == ResultKind.Problem) Updates.Remove(r);
             }
             UpdatesChanged();
+            await RefreshDevicesAsync();
+        }
+
+        private void Cancel()
+        {
+            if (IsInstalling)
+            {
+                CanCancelInstall = false; // Karşı taraf durana kadar ikinci kez basılmasın.
+                ProgressText = L.T("İptal ediliyor…");
+                _download?.Cancel();
+            }
+            else (IsBackingUp ? _backup : _scan)?.Cancel();
+        }
+
+        private async Task ConfirmAndInstallNvidiaAsync(NvidiaRow row)
+        {
+            var answer = MessageBox.Show(Application.Current.MainWindow,
+                L.F($"{row.Name}\n\nNVIDIA {row.Version} indirilip kurulacak ({row.Size}). İndirme bitene kadar iptal edebilirsiniz.\n\n• Kurulurken ekran birkaç kez kararabilir; oyunları ve videoları kapatın.\n• Önceki sürücü yedeklenir, Geçmiş sekmesinden geri dönebilirsiniz.\n• Windows diskinde 10 GB boş yer gerekir; çoğu kurulumdan sonra boşalır.\n• Kurarak NVIDIA'nın sürücü lisansını kabul etmiş olursunuz.\n\nDevam edilsin mi?"),
+                L.T("NVIDIA sürücüsünü kur"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+            if (answer != MessageBoxResult.Yes) return;
+            using var download = _download = new CancellationTokenSource();
+            try { await InstallNvidiaAsync(row, onMessage => ElevatedWorker.InstallNvidiaAsync(row.Version, _settings.CreateRestorePoint, download.Token, onMessage)); }
+            finally { _download = null; }
+        }
+
+        private async Task InstallNvidiaAsync(NvidiaRow row, Func<Action<WorkerMessage>, Task<bool>> worker)
+        {
+            WorkerMessage? result = null;
+            var (accepted, notes) = await RunWorkerAsync(worker, m => { if (m.Kind == "result") result = m; });
+            if (!accepted) return;
+            if (result?.Outcome == "cancelled")
+            {
+                Notice = L.T("İndirme iptal edildi; hiçbir değişiklik yapılmadı.");
+                return;
+            }
+
+            var change = $"{row.OldText}  →  {NvidiaSource.DriverNumber(Versions.Parse(result?.Version)) ?? row.Version}";
+            var item = result?.Outcome switch
+            {
+                "installed" => new ResultItem(row.Name, change, ResultKind.Installed),
+                "problem" => new ResultItem(row.Name, $"{result.Text}\n{change}", ResultKind.Problem),
+                "unchanged" => new ResultItem(row.Name, result.Text, result.RebootRequired ? ResultKind.PendingReboot : ResultKind.Unchanged),
+                "failed" => new ResultItem(row.Name, result.Text, ResultKind.Failed),
+                _ => new ResultItem(row.Name, L.T("Kurulum tamamlanmadan durdu. Son durumu görmek için yeniden tarayın."), ResultKind.Failed),
+            };
+            var reboot = result?.RebootRequired == true;
+            if (!reboot && item.Kind == ResultKind.Problem) item.Rollback = FindInHistory(result!.Inf);
+            if (item.Kind == ResultKind.Unchanged) AddIgnored(row.Key); // Her taramada yeniden önerilmesin.
+            Report = ResultReport.ForInstall(new[] { item }, notes, reboot);
+            Status = Report.Title;
+            _hasInstalled |= item.Succeeded || item.Kind == ResultKind.Problem;
             await RefreshDevicesAsync();
         }
 
@@ -685,7 +740,7 @@ namespace Screwdriver.ViewModels
             {
                 var accepted = await run(m =>
                 {
-                    if (m.Kind == "progress") { Progress = m.Percent; ProgressText = m.Text; }
+                    if (m.Kind == "progress") { Progress = m.Percent; ProgressText = m.Text; CanCancelInstall = m.CanCancel && _download?.IsCancellationRequested == false; }
                     else if (m.Kind == "warning" || (m.Kind == "result" && m.UpdateId.Length == 0 && m.Outcome == "failed")) notes.Add(m.Text);
                     onMessage(m);
                 });
@@ -693,7 +748,7 @@ namespace Screwdriver.ViewModels
                 return (accepted, notes);
             }
             catch (Exception ex) { notes.Add(ex.Message); return (true, notes); }
-            finally { IsInstalling = false; ProgressText = ""; LoadHistory(); UpdatesChanged(); }
+            finally { CanCancelInstall = false; IsInstalling = false; ProgressText = ""; LoadHistory(); UpdatesChanged(); }
         }
 
         private void ToggleAll()

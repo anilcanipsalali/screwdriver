@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using Screwdriver.Core;
 
@@ -100,10 +101,24 @@ namespace Screwdriver.Services
         }
     }
 
-    /// <summary>Windows'un kendi imza denetimi. İnternet gerekmez; iptal listesi sorulmaz.</summary>
-    internal static class Signature
+    /// <summary>Windows'un kendi imza denetimi.</summary>
+    public static class Signature
     {
-        public static bool IsTrusted(string file)
+        // İptal listesine ulaşılamadı ya da sertifikada listenin adresi yok.
+        private const int RevocationOffline = unchecked((int)0x80092013), NoRevocationCheck = unchecked((int)0x80092012);
+
+        /// <summary>İnternet gerekmez; iptal listesi sorulmaz.</summary>
+        public static bool IsTrusted(string file) => Verify(file, checkRevocation: false) == 0;
+
+        /// <summary>İmza geçerli mi, iptal edilmemiş mi ve sahibi bu kuruluş mu?</summary>
+        public static bool IsSignedBy(string file, string organization)
+        {
+            if (!IsTrusted(file) || !(Verify(file, checkRevocation: true) is 0 or RevocationOffline or NoRevocationCheck)) return false;
+            using var signer = new X509Certificate2(X509Certificate.CreateFromSignedFile(file));
+            return signer.SubjectName.Decode(X500DistinguishedNameFlags.UseNewLines).Split('\n').Any(p => p.Trim() == "O=" + organization);
+        }
+
+        private static int Verify(string file, bool checkRevocation)
         {
             var fileInfo = new WINTRUST_FILE_INFO { cbStruct = (uint)Marshal.SizeOf<WINTRUST_FILE_INFO>(), pcwszFilePath = file };
             var pointer = Marshal.AllocHGlobal(Marshal.SizeOf<WINTRUST_FILE_INFO>());
@@ -114,12 +129,13 @@ namespace Screwdriver.Services
                 var data = new WINTRUST_DATA
                 {
                     cbStruct = (uint)Marshal.SizeOf<WINTRUST_DATA>(), dwUIChoice = 2 /* arayüz yok */, dwUnionChoice = 1 /* dosya */, pFile = pointer,
-                    dwStateAction = 1 /* denetle */, dwProvFlags = 0x10 | 0x1000 /* iptal ve ağ yok */,
+                    dwStateAction = 1 /* denetle */, 
+                    fdwRevocationChecks = checkRevocation ? 1u : 0u, dwProvFlags = checkRevocation ? 0x80u /* kök dışında zincir */ : 0x10u | 0x1000u /* iptal ve ağ yok */,
                 };
                 var result = WinVerifyTrust(new IntPtr(-1), ref action, ref data);
                 data.dwStateAction = 2; // kapat
                 WinVerifyTrust(new IntPtr(-1), ref action, ref data);
-                return result == 0;
+                return result;
             }
             finally
             {

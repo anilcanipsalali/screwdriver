@@ -93,7 +93,7 @@ namespace Screwdriver.Services
                     try
                     {
                         var release = await NvidiaSource.GetLatestAsync(gpu.Name, CancellationToken.None);
-                        if (release != null && NvidiaSource.IsNewer(release, gpu.DriverVersion) && !settings.IgnoredUpdateIds.Contains("nvidia-" + release.Version))
+                        if (release != null && NvidiaSource.IsNewer(release, gpu.DriverVersion) && !settings.IgnoredUpdateIds.Contains(NvidiaSource.KeyOf(release.Version)))
                             names.Add($"{gpu.Name} {release.Version}");
                     }
                     catch (Exception) { /* NVIDIA'ya ulaşılamaması diğer sonuçları etkilemez. */ }
@@ -108,8 +108,7 @@ namespace Screwdriver.Services
             return log.Error.Length == 0 ? 0 : 1;
         }
 
-        public static InstalledDevice? FindNvidia(IEnumerable<DeviceResult> results) => results.Select(r => r.Device)
-            .FirstOrDefault(d => d.HasDriver && d.DeviceClass.Equals("Display", StringComparison.OrdinalIgnoreCase) && d.InstanceId.IndexOf("VEN_10DE", StringComparison.OrdinalIgnoreCase) >= 0);
+        public static InstalledDevice? FindNvidia(IEnumerable<DeviceResult> results) => NvidiaSource.FindGpu(results.Select(r => r.Device));
 
         /// <summary>Yoksayılmamış güncellemelerin aygıt adları; aynı paketi kullanan aygıtlar bir kez sayılır.</summary>
         public static IReadOnlyList<string> Pending(IEnumerable<DeviceResult> results, ICollection<string> ignored) => results

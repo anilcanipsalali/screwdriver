@@ -6,7 +6,10 @@ using System.IO;
 using System.IO.Pipes;
 using System.Linq;
 using System.Reflection;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Screwdriver.Core;
 
@@ -15,7 +18,10 @@ namespace Screwdriver.Services
     /// <summary>Arayüz ile yönetici olarak açılan ikinci süreç arasındaki köprü.</summary>
     public static class ElevatedWorker
     {
-        public const string InstallVerb = "--install", RollbackVerb = "--rollback", RestoreVerb = "--restore", CleanVerb = "--clean";
+        public const string InstallVerb = "--install", RollbackVerb = "--rollback", RestoreVerb = "--restore", CleanVerb = "--clean", NvidiaVerb = "--nvidia";
+        private const string CancelSuffix = "-cancel";
+
+        public static bool IsVerb(string? verb) => verb is InstallVerb or RollbackVerb or RestoreVerb or CleanVerb or NvidiaVerb;
 
         /// <returns>Kullanıcı yönetici iznini reddettiyse false.</returns>
         public static Task<bool> InstallAsync(IEnumerable<string> updateIds, bool restorePoint, Action<WorkerMessage> onMessage) =>
@@ -33,10 +39,27 @@ namespace Screwdriver.Services
         public static Task<bool> CleanAsync(IEnumerable<string> infNames, Action<WorkerMessage> onMessage) =>
             LaunchAsync(CleanVerb, string.Join(",", infNames), onMessage);
 
-        private static async Task<bool> LaunchAsync(string verb, string arguments, Action<WorkerMessage> onMessage)
+        /// <param name="cancel">Kurulum başlamadan önce iletilirse indirme durur ve sonuç "cancelled" olur.</param>
+        /// <returns>Kullanıcı yönetici iznini reddettiyse false.</returns>
+        public static Task<bool> InstallNvidiaAsync(string version, bool restorePoint, CancellationToken cancel, Action<WorkerMessage> onMessage) =>
+            LaunchAsync(NvidiaVerb, $"{version} {(restorePoint ? "1" : "0")}", onMessage, cancel);
+
+        /// <summary>İptal isteği adlı bir olayla iletilir; izin başka bir yönetici hesabıyla verilmiş olabileceği için yöneticilere de açıktır.</summary>
+        private static EventWaitHandle CreateCancelEvent(string name)
+        {
+            var security = new EventWaitHandleSecurity();
+            foreach (var sid in new[] { WindowsIdentity.GetCurrent().User!, new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null) })
+                security.AddAccessRule(new EventWaitHandleAccessRule(sid, EventWaitHandleRights.FullControl, AccessControlType.Allow));
+            return new EventWaitHandle(false, EventResetMode.ManualReset, name, out _, security);
+        }
+
+        private static async Task<bool> LaunchAsync(string verb, string arguments, Action<WorkerMessage> onMessage, CancellationToken cancel = default)
         {
             var name = "Screwdriver-" + Guid.NewGuid().ToString("N");
             using var pipe = new NamedPipeServerStream(name, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+
+            using var stop = CreateCancelEvent(name + CancelSuffix);
+            using var registration = cancel.Register(() => stop.Set());
 
             Process process;
             try
@@ -87,6 +110,14 @@ namespace Screwdriver.Services
                 var installer = new Installer(Send);
                 var restorePoint = args.Length > 3 && args[3] == "1";
                 if (args[0] == RollbackVerb) installer.Rollback(args[2]);
+                else if (args[0] == NvidiaVerb)
+                {
+                    using var cancel = new CancellationTokenSource();
+                    using var stop = EventWaitHandle.OpenExisting(args[1] + CancelSuffix, EventWaitHandleRights.Synchronize);
+                    var waiting = ThreadPool.RegisterWaitForSingleObject(stop, (_, _) => cancel.Cancel(), null, Timeout.Infinite, executeOnlyOnce: true);
+                    try { installer.InstallNvidiaAsync(args[2], restorePoint, cancel.Token).GetAwaiter().GetResult(); }
+                    finally { waiting.Unregister(null); }
+                }
                 else if (args[0] == CleanVerb) installer.Clean(args[2].Split(','));
                 else if (args[0] == RestoreVerb) installer.Restore(Encoding.UTF8.GetString(Convert.FromBase64String(args[2])), args[4].Split(',').Select(int.Parse).ToList(), restorePoint);
                 else

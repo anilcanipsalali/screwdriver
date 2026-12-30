@@ -99,19 +99,23 @@
                     <DockPanel>
                         <TextBlock Text="&#xE7F4;" Style="{StaticResource RowIcon}" />
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Content="{l:Localize 'İndirme sayfası'}" ToolTip="{l:Localize 'NVIDIA\'nın sitesinde aç'}" CommandParameter="{Binding Url}"
+                            <Button Style="{StaticResource Primary}" Content="{l:Localize 'İndir ve kur'}" Visibility="{Binding CanInstall, Converter={StaticResource Visible}}"
+                                    Command="{Binding DataContext.InstallNvidiaCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                            <Button Style="{StaticResource Link}" Content="{l:Localize 'Sayfası'}" ToolTip="{l:Localize 'NVIDIA\'nın sitesinde aç'}" CommandParameter="{Binding Url}"
+                                    Command="{Binding DataContext.OpenUrlCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                            <Button Style="{StaticResource Link}" Content="{l:Localize 'Lisans'}" ToolTip="{l:Localize 'NVIDIA\'nın sürücü lisansını aç'}" CommandParameter="{Binding LicenseUrl}"
                                     Command="{Binding DataContext.OpenUrlCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
                             <Button Style="{StaticResource Link}" Content="{l:Localize 'Yoksay'}" ToolTip="{l:Localize 'Bu sürümü bir daha gösterme'}"
                                     Command="{Binding DataContext.IgnoreNvidiaCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
                         </StackPanel>
-                        <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" MinWidth="180" Margin="0,0,16,0">
+                        <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,16,0">
                             <TextBlock Text="{Binding NewText}" FontWeight="SemiBold" />
                             <TextBlock Style="{StaticResource Sub}"><Run Text="{l:Localize 'Kurulu: '}" /><Run Text="{Binding OldText, Mode=OneWay}" /></TextBlock>
                         </StackPanel>
                         <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                             <TextBlock Text="{Binding Name}" Style="{StaticResource Name}" />
                             <TextBlock Text="{Binding Source}" Style="{StaticResource Sub}" />
-                            <TextBlock Text="{l:Localize 'NVIDIA\'nın sitesinden kurulur'}" Style="{StaticResource Sub}" Foreground="{DynamicResource AccentText}" />
+                            <TextBlock Text="{Binding Hint}" TextWrapping="Wrap" Style="{StaticResource Sub}" Foreground="{DynamicResource AccentText}" />
                         </StackPanel>
                     </DockPanel>
                 </Border>
@@ -479,7 +483,7 @@
                                 <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding CheckNvidia}" AutomationProperties.Name="{l:Localize 'NVIDIA sürümlerini denetle'}" />
                                 <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
                                     <TextBlock Text="{l:Localize 'NVIDIA sürümlerini denetle'}" Style="{StaticResource Name}" />
-                                    <TextBlock Text="{l:Localize 'NVIDIA ekran kartınız varsa en yeni sürümü NVIDIA\'ya sorar ve indirme sayfasını gösterir; kendisi kurmaz.'}" Style="{StaticResource Sub}" TextWrapping="Wrap" LineHeight="18" />
+                                    <TextBlock Text="{l:Localize 'NVIDIA ekran kartınız varsa en yeni sürümü NVIDIA\'ya sorar. İndirme ve kurulum yalnızca siz isteyince başlar.'}" Style="{StaticResource Sub}" TextWrapping="Wrap" LineHeight="18" />
                                 </StackPanel>
                             </DockPanel>
                             <Border Style="{StaticResource Rule}" />

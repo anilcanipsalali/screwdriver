@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.0
+
+- NVIDIA graphics drivers can be downloaded from NVIDIA and installed from the app. The file's NVIDIA signature is verified, only the display driver is installed, and the previous driver is backed up first.
+- Interrupted downloads continue where they stopped.
+
 ## 1.5.0
 
 - Scanning no longer waits when the catalog limits searches: results appear right away and the rest is completed in the background.

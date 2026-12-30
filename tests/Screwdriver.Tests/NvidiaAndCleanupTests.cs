@@ -39,6 +39,53 @@ namespace Screwdriver.Tests
         [InlineData("file:///C:/Windows/System32/calc.exe")]
         public void Only_nvidia_pages_are_opened(string url) => Assert.StartsWith("https://www.nvidia.com/", NvidiaSource.ParseRelease(Reply("1.0", url))!.Url);
 
+        private static string Download(string url) => NvidiaSource.ParseRelease(Reply("621.47", "").Replace("\"DetailsURL\"", "\"DownloadURL\":\"" + url + "\",\"DetailsURL\""))!.DownloadUrl;
+
+        [Fact]
+        public void Download_address_is_read()
+        {
+            const string url = "https://us.download.nvidia.com/Windows/621.47/621.47-desktop-win10-win11-64bit-international-dch-whql.exe";
+            Assert.Equal(url, Download(url));
+            Assert.Equal(url, Download(Uri.EscapeDataString(url)));
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData("http://us.download.nvidia.com/a.exe")]
+        [InlineData("https://us.download.nvidia.com:8443/a.exe")]
+        [InlineData("https://us.download.nvidia.com/a.msi")]
+        [InlineData("https://download.nvidia.com.kotu.example/a.exe")]
+        [InlineData("https://kotudownload.nvidia.com/a.exe")]
+        [InlineData("https://us.download.nvidia.com@kotu.example/a.exe")]
+        public void Only_nvidias_download_server_is_accepted(string url) => Assert.Equal("", Download(url));
+
+        [Fact]
+        public void Install_is_offered_only_when_the_address_is_known()
+        {
+            var gpu = new InstalledDevice { Name = "NVIDIA GeForce RTX 3070", DriverVersion = new Version(32, 0, 16, 1724) };
+            Assert.False(new NvidiaRow(gpu, new NvidiaRelease { Version = "621.47" }).CanInstall);
+            var row = new NvidiaRow(gpu, new NvidiaRelease { Version = "621.47", DownloadUrl = "https://us.download.nvidia.com/a.exe" });
+            Assert.Equal((true, "617.24", "nvidia-621.47"), (row.CanInstall, row.OldText, row.Key));
+        }
+
+        [Theory]
+        [InlineData(0, false, true, false)]
+        [InlineData(1, true, false, false)]
+        [InlineData(2, false, false, true)]
+        [InlineData(-522190823, false, false, true)]
+        public void Nvidias_exit_code_is_understood(int code, bool reboot, bool applied, bool failed)
+        {
+            var result = Installer.ReadNvidiaExit(code);
+            Assert.Equal((reboot, applied, failed), (result.Reboot, result.IsApplied, result.Error != null));
+        }
+
+        [Fact]
+        public void Install_does_not_start_without_enough_space()
+        {
+            Installer.CheckSpace(10L << 30);
+            Assert.Contains("9 GB", Assert.Throws<InvalidOperationException>(() => Installer.CheckSpace((10L << 30) - 1)).Message);
+        }
+
         [Theory]
         [InlineData("{\"Success\":\"0\"}")]
         [InlineData("{\"IDS\":[]}")]

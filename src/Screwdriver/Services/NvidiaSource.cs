@@ -7,6 +7,7 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Linq;
+using Screwdriver.Core;
 
 namespace Screwdriver.Services
 {
@@ -16,7 +17,10 @@ namespace Screwdriver.Services
         /// <summary>yyyy-MM-dd; bilinmiyorsa boş.</summary>
         public string Released { get; set; } = "";
         public string Size { get; set; } = "";
+        /// <summary>Sürümün sayfası.</summary>
         public string Url { get; set; } = "";
+        /// <summary>Kurulum dosyası; adres NVIDIA'nın indirme sunucusu değilse boş kalır ve uygulama kurulum önermez.</summary>
+        public string DownloadUrl { get; set; } = "";
     }
 
     /// <summary>
@@ -28,6 +32,7 @@ namespace Screwdriver.Services
         private const string SeriesUrl = "https://www.nvidia.com/Download/API/lookupValueSearch.aspx?TypeID=3";
         private const string DriverUrl = "https://gfwsl.geforce.com/services_toolkit/services/com/nvidia/services/AjaxDriverService.php" +
             "?func=DriverManualLookup&psfid={0}&pfid={1}&osID={2}&languageCode=1033&beta=0&isWHQL=0&dltype=-1&dch=1&upCRD=0&qnf=0&sort1=0&numberOfResults=1";
+        public const string LicensePage = "https://www.nvidia.com/en-us/drivers/geforce-license/";
         private const string DownloadPage = "https://www.nvidia.com/en-us/drivers/";
         private static readonly TimeSpan CacheTime = TimeSpan.FromHours(6);
 
@@ -42,10 +47,11 @@ namespace Screwdriver.Services
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Migration.NewName, "nvidia.json");
 
         /// <returns>Kart modeli NVIDIA'nın listesinde yoksa null.</returns>
-        public static async Task<NvidiaRelease?> GetLatestAsync(string gpuName, CancellationToken ct)
+        public static async Task<NvidiaRelease?> GetLatestAsync(string gpuName, CancellationToken ct, bool useCache = true)
         {
-            var cache = Json.Read<CacheEntry>(CachePath);
-            if (cache?.Release != null && cache.Gpu == gpuName && DateTime.TryParse(cache.At, CultureInfo.InvariantCulture, DateTimeStyles.None, out var at)
+            var cache = useCache ? Json.Read<CacheEntry>(CachePath) : null;
+            // 1.5 ve öncesinin kaydında indirme adresi yoktur.
+            if (cache?.Release is { DownloadUrl: { Length: > 0 } } && cache.Gpu == gpuName && DateTime.TryParse(cache.At, CultureInfo.InvariantCulture, DateTimeStyles.None, out var at)
                 && DateTime.Now - at < CacheTime && at <= DateTime.Now) return cache.Release;
 
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
@@ -53,7 +59,7 @@ namespace Screwdriver.Services
             if (FindProduct(await GetAsync(http, SeriesUrl, ct).ConfigureAwait(false), gpuName) is not { } product) return null;
             var os = Environment.OSVersion.Version.Build >= 22000 ? 135 : 57; // Windows 11 / Windows 10 64 bit
             var release = ParseRelease(await GetAsync(http, string.Format(CultureInfo.InvariantCulture, DriverUrl, product.Series, product.Id, os), ct).ConfigureAwait(false));
-            if (release == null) return null;
+            if (release == null || !useCache) return release;
 
             try
             {
@@ -97,6 +103,7 @@ namespace Screwdriver.Services
                 Released = DateTime.TryParseExact(Text("ReleaseDateTime"), "ddd MMM dd, yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
                     ? date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "",
                 Url = SafePage(Text("DetailsURL")),
+                DownloadUrl = SafeDownload(Uri.UnescapeDataString(Text("DownloadURL"))),
             };
         }
 
@@ -117,6 +124,18 @@ namespace Screwdriver.Services
         private static string SafePage(string url) =>
             Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && uri.Host.EndsWith(".nvidia.com", StringComparison.OrdinalIgnoreCase)
                 ? uri.AbsoluteUri : DownloadPage;
+
+        /// <summary>Yönetici olarak çalıştırılacağı için yalnızca NVIDIA'nın indirme sunucusundaki .exe kabul edilir.</summary>
+        private static string SafeDownload(string url) =>
+            Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && uri.IsDefaultPort
+                && uri.Host.EndsWith(".download.nvidia.com", StringComparison.OrdinalIgnoreCase) && uri.AbsolutePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                ? uri.AbsoluteUri : "";
+
+        /// <summary>Yoksayılanlar listesinde ve geçmişte kullanılan kimlik.</summary>
+        public static string KeyOf(string version) => "nvidia-" + version;
+
+        public static InstalledDevice? FindGpu(IEnumerable<InstalledDevice> devices) => devices
+            .FirstOrDefault(d => d.HasDriver && d.DeviceClass.Equals("Display", StringComparison.OrdinalIgnoreCase) && d.InstanceId.IndexOf("VEN_10DE", StringComparison.OrdinalIgnoreCase) >= 0);
 
         private static async Task<string> GetAsync(HttpClient http, string url, CancellationToken ct)
         {
