@@ -493,10 +493,13 @@ namespace Screwdriver.Core
             ["Klasörü değiştir"] = "Change folder",
             ["Geri dönüş yedekleri"] = "Rollback backups",
             ["Bir sürücüyü güncellediğinizde eskisi burada saklanır ve Geçmiş'ten geri dönerken kullanılır. Her aygıt için son ikisi tutulur; ekran kartı sürücüleri büyüktür."] = "When you update a driver, the old one is kept here and used when you go back from History. The last two are kept for each device; graphics drivers are large.",
-            ["Yedekten onar: sürücüsüz kalan bir aygıtın sürücüsü yedeğinizde varsa tek düğmeyle geri yüklenir."] = "Repair from backup: if a device loses its driver and your backup has it, one button restores it.",
+            ["Yedekten onar: üreticisinin sürücüsünü kaybeden bir aygıtın sürücüsü yedeğinizde varsa tek düğmeyle geri yüklenir."] = "Repair from backup: if a device loses its manufacturer's driver and your backup has it, one button restores it.",
             ["Otomatik yedek: isterseniz ayda bir, sürücüler değiştiyse kendiliğinden yedek alınır."] = "Automatic backup: if you want, drivers are backed up once a month when they have changed.",
             ["Aygıt sabitleme: güncellenmesini istemediğiniz aygıtı ayrıntılarından sabitleyebilirsiniz."] = "Pin a device: in its details, pin a device you do not want to update.",
             ["Geri dönüş yedeklerinin boyutu görünür ve silinebilir; bekleyen yeniden başlatma hatırlatılır; haftalık denetim .NET ve Visual C++'a da bakar."] = "Rollback backups show their size and can be deleted; a pending restart is shown; the weekly check also covers .NET and Visual C++.",
+            ["Üreticinin sürücüsü kaldırılmış; aygıt Windows'un genel sürücüsüyle çalışıyor."] = "The manufacturer's driver was removed; the device is working with Windows' generic driver.",
+            ["{0:d MMMM yyyy} tarihli yedeğinizde üreticinin sürücüsü var ({1})."] = "Your backup from {0:d MMMM yyyy} has the manufacturer's driver ({1}).",
+            ["Bu aygıt için bir daha önerme"] = "Do not suggest this for this device again",
         };
     }
 }

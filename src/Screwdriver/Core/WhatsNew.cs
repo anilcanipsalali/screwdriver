@@ -12,7 +12,7 @@ namespace Screwdriver.Core
         {
             (new Version(1, 8, 0), new[]
             {
-                L.T("Yedekten onar: sürücüsüz kalan bir aygıtın sürücüsü yedeğinizde varsa tek düğmeyle geri yüklenir."),
+                L.T("Yedekten onar: üreticisinin sürücüsünü kaybeden bir aygıtın sürücüsü yedeğinizde varsa tek düğmeyle geri yüklenir."),
                 L.T("Otomatik yedek: isterseniz ayda bir, sürücüler değiştiyse kendiliğinden yedek alınır."),
                 L.T("Aygıt sabitleme: güncellenmesini istemediğiniz aygıtı ayrıntılarından sabitleyebilirsiniz."),
                 L.T("Geri dönüş yedeklerinin boyutu görünür ve silinebilir; bekleyen yeniden başlatma hatırlatılır; haftalık denetim .NET ve Visual C++'a da bakar."),

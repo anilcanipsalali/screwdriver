@@ -2,7 +2,7 @@
 
 ## 1.8.0
 
-- *Repair from backup*: if a device has lost its driver and one of your backups has it, one button restores it.
+- *Repair from backup*: if a device has lost its manufacturer's driver and one of your backups has it, one button restores it. This includes devices that Windows moved to its generic driver.
 - *Automatic backup* (off by default): backs up once a month to a folder you choose. Skipped when the drivers have not changed; only the last two automatic backups are kept, and your own backups are never touched.
 - Pin a device you do not want to update, from its details.
 - The size of the backups kept for going back is shown, and they can be deleted.

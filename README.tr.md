@@ -22,7 +22,7 @@ Geri yükleme yönetici izni ister ve aygıtta daha yeni bir sürücü varsa onu
 
 Otomatik yedek (varsayılan olarak kapalı) her ayın ilk günü Görev Zamanlayıcı ile penceresiz çalışır. Klasördeki en yeni yedek bugünkü paketlerle aynıysa yenisi alınmaz. Yalnızca bu görevin aldığı yedekler silinir ve son ikisi tutulur; içine başka dosya konmuş ya da başka bilgisayara ait klasörlere dokunulmaz.
 
-Sürücüsüz kalan bir aygıtın (kod 1, 18, 28) sürücüsü bilinen yedeklerden birinde varsa Tüm aygıtlar sekmesinde "Yedekten onar" düğmesi çıkar. Sürücüsü olup da çalışmayan aygıtlarda bunun yerine Geçmiş'teki geri dönüş kullanılır.
+Sürücüsüz kalan bir aygıtın (kod 1, 18, 28) sürücüsü bilinen yedeklerden birinde varsa Tüm aygıtlar sekmesinde "Yedekten onar" düğmesi çıkar. Üreticinin sürücüsü kalkınca Windows çoğu zaman kendi genel sürücüsünü koyar; yedek alınırken kullanılan paket artık Windows'ta yoksa bu aygıtlar için de önerilir. Sürücüsü olup da çalışmayan aygıtlarda bunun yerine Geçmiş'teki geri dönüş kullanılır.
 
 Yedeği doğrula, dosyaların SHA-256 özetini `backup.json` ile, imza dosyalarını Windows'un kendi denetimiyle karşılaştırır. 1.3.0'dan önceki yedeklerde özet bulunmadığı için yalnızca boyutlara ve imzalara bakılır.
 

@@ -18,7 +18,7 @@ The file is not digitally signed yet, so Windows may show a SmartScreen warning 
 - **Checks the device after installing.** If Windows reports a problem, it offers to go back to the previous driver, which was backed up first.
 - **Shows devices with problems** and the first thing to try.
 - **Backs up and restores** manufacturer drivers, for example before formatting. You can verify a backup and choose which drivers to restore; no internet is needed.
-- **Repairs from a backup**: if a device has lost its driver and one of your backups has it, one button restores it.
+- **Repairs from a backup**: if a device has lost its manufacturer's driver, or Windows moved it to a generic one, and one of your backups has the driver, one button restores it.
 - **Optional monthly backup** to a folder you choose. It is skipped when the drivers have not changed, keeps its last two backups and never touches yours.
 - **Pins devices** you do not want to update.
 - **Cleans up** old driver packages that were replaced by newer ones and are not in use.

@@ -25,7 +25,7 @@ namespace Screwdriver.Tests
             Json.Write(Path.Combine(folder, "backup.json"), new BackupManifest
             {
                 CreatedAt = date + "T10:00:00", Board = board.Length > 0 ? board : BackupService.Board, Automatic = automatic,
-                Packages = packages.Select(p => new BackupItem { Folder = p.Folder, Inf = "a.inf", Version = p.Version, Name = p.Folder }).ToList(),
+                Packages = packages.Select(p => new BackupItem { Folder = p.Folder, Inf = "a.inf", Version = p.Version, Name = p.Folder == "Kullanilmayan" ? "a.inf" : p.Folder, DeviceClass = p.Folder == "Uzanti" ? "Extension" : "MEDIA" }).ToList(),
             });
             return folder;
         }
@@ -93,7 +93,7 @@ namespace Screwdriver.Tests
             InstanceId = "SES", Name = "MEDIA", ProblemCode = problem, HardwareIds = ids.Length > 0 ? ids : new[] { Audio + "&SUBSYS_10DE146B&REV_1001", Audio + "&SUBSYS_10DE146B", Audio },
         };
 
-        private Repair? Find(InstalledDevice d) => RepairFinder.Find(RepairFinder.Backups(new[] { Path.Combine(_root, "DriverBackup_x") }), new[] { d }).Values.SingleOrDefault();
+        private Repair? Find(InstalledDevice d, params string[] installed) => RepairFinder.Find(RepairFinder.Backups(new[] { Path.Combine(_root, "DriverBackup_x") }), new[] { d }, installed).Values.SingleOrDefault();
 
         [Fact]
         public void Newest_backup_with_the_driver_is_used()
@@ -125,6 +125,48 @@ namespace Screwdriver.Tests
             var row = new ProblemRow(new DeviceResult { Device = Broken() }, Find(Broken()));
             Assert.Equal((true, "1 Ocak 2026 tarihli yedeğinizde bu aygıtın sürücüsü var (1.4.6.6)."), (row.CanRepair, row.Advice));
             Assert.False(new ProblemRow(new DeviceResult { Device = Broken() }).CanRepair);
+        }
+
+        private static InstalledDevice Generic(string provider = "Microsoft", string inf = "hdaudio.inf", string deviceClass = "MEDIA") => new InstalledDevice
+        {
+            InstanceId = "SES", Name = "High Definition Audio Device", DeviceClass = deviceClass, Provider = provider, InfName = inf, DriverVersion = new Version(10, 0),
+            HardwareIds = new[] { Audio + "&SUBSYS_10DE146B" }, CompatibleIds = new[] { Audio, @"HDAUDIO\FUNC_01" }, MatchingId = @"HDAUDIO\FUNC_01",
+        };
+
+        [Fact]
+        public void Device_on_the_generic_driver_is_offered_the_makers_driver()
+        {
+            Backup("2026-01-01");
+            var repair = Find(Generic())!;
+            var row = new GenericRow(Generic(), repair);
+            Assert.Equal(("Ses", "1 Ocak 2026 tarihli yedeğinizde üreticinin sürücüsü var (1.4.6.6).", "generic-" + Audio + "&SUBSYS_10DE146B"), (row.Name, row.Advice, row.Key));
+        }
+
+        [Fact]
+        public void Generic_driver_is_left_alone_when_it_may_be_a_choice()
+        {
+            Backup("2026-01-01");
+            Assert.Null(Find(Generic(), "A.INF"));                     // Üreticinin paketi hâlâ Windows'ta
+            Assert.Null(Find(Generic(deviceClass: "HIDClass")));       // Başka türden paket
+            var exact = Generic();
+            exact.MatchingId = Audio;
+            Assert.Null(Find(exact));                                  // Windows'un sürücüsü de aynı ölçüde özel
+            Assert.Null(Find(Generic("NVIDIA", "oem5.inf")));          // Zaten üreticinin sürücüsü
+        }
+
+        [Fact]
+        public void Extension_unused_and_only_loosely_matching_packages_are_not_offered()
+        {
+            Backup("2026-01-01", packages: new[] { ("Uzanti", Audio, "1.0.0.0"), ("Kullanilmayan", Audio, "1.0.0.0"), ("Genel", @"HDAUDIO\FUNC_01", "1.0.0.0") });
+            Assert.Null(Find(Generic()));
+            Assert.Equal(1, Find(Broken())!.Index); // Hiç sürücü yoksa kullanılmayan paket de iş görür, uzantı görmez.
+        }
+
+        [Fact]
+        public void Ids_are_read_from_the_model_lines_only()
+        {
+            var ids = InfText.Ids("[Models]\r\n%A% = Inst, PCI\\VEN_1&DEV_2, \"PCI\\VEN_1\" ; PCI\\VEN_9\r\n; %B% = Inst, PCI\\VEN_8\r\nCopyFiles = C:\\x\r\n");
+            Assert.Equal(new[] { "PCI\\VEN_1", "PCI\\VEN_1&DEV_2" }, ids.OrderBy(i => i, StringComparer.Ordinal));
         }
 
         [Theory]

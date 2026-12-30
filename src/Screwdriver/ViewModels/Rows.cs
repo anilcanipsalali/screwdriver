@@ -121,6 +121,29 @@ namespace Screwdriver.ViewModels
         public static bool Applies(InstalledDevice d) => HealthCheck.IsFault(d.ProblemCode) || HealthCheck.NeedsReboot(d.ProblemCode);
     }
 
+    /// <summary>Üreticinin sürücüsü gitmiş, Windows'un genel sürücüsüyle çalışan aygıt.</summary>
+    public sealed class GenericRow
+    {
+        public GenericRow(InstalledDevice device, Repair repair)
+        {
+            Repair = repair;
+            Key = KeyOf(device);
+            Name = repair.Name;
+            Icon = DeviceClasses.Icon(device.DeviceClass);
+            Text = L.T("Üreticinin sürücüsü kaldırılmış; aygıt Windows'un genel sürücüsüyle çalışıyor.");
+            Advice = L.F($"{repair.BackedUpAt:d MMMM yyyy} tarihli yedeğinizde üreticinin sürücüsü var ({repair.Version}).");
+        }
+
+        public Repair Repair { get; }
+        public string Name { get; }
+        public string Icon { get; }
+        public string Text { get; }
+        public string Advice { get; }
+        /// <summary>Yoksayılanlar listesindeki kimliği.</summary>
+        public string Key { get; }
+        public static string KeyOf(InstalledDevice device) => "generic-" + device.ModelId;
+    }
+
     /// <summary>NVIDIA'nın sitesinde yayımlanmış yeni ekran kartı sürücüsü.</summary>
     public sealed class NvidiaRow
     {

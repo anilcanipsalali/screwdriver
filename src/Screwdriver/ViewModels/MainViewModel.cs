@@ -60,7 +60,8 @@ namespace Screwdriver.ViewModels
             InstallNvidiaCommand = new Command(_ => _ = ConfirmAndInstallNvidiaAsync(Nvidia!), () => !IsBusy && Nvidia is { CanInstall: true });
             IgnoreNvidiaCommand = new Command(_ => { AddIgnored(Nvidia!.Key); ShowNvidia(); }, () => !IsBusy);
             UpdateComponentsCommand = new Command(_ => _ = ConfirmAndUpdateComponentsAsync(), () => !IsBusy && HasComponentUpdates);
-            RepairCommand = new Command(row => _ = RepairAsync((ProblemRow)row!), () => !IsBusy);
+            RepairCommand = new Command(repair => _ = RepairAsync((Repair)repair!), () => !IsBusy);
+            IgnoreGenericCommand = new Command(row => { AddIgnored(((GenericRow)row!).Key); ShowDevices(); }, () => !IsBusy);
             DeleteBackupsCommand = new Command(_ => _ = ConfirmAndDeleteBackupsAsync(), () => !IsBusy && RollbackBackupRows.Any(b => b.IsSelected));
             CleanupCommand = new Command(_ => _ = ConfirmAndCleanAsync(), () => !IsBusy && CleanupRows.Any(c => c.IsSelected));
             ToggleCleanupListCommand = new Command(_ => { _isCleanupListOpen = !_isCleanupListOpen; Raise(nameof(IsCleanupListOpen)); Raise(nameof(CleanupListText)); });
@@ -121,6 +122,7 @@ namespace Screwdriver.ViewModels
         public Command IgnoreNvidiaCommand { get; }
         public Command UpdateComponentsCommand { get; }
         public Command RepairCommand { get; }
+        public Command IgnoreGenericCommand { get; }
         public Command ChangeAutoBackupFolderCommand { get; }
         public Command DeleteBackupsCommand { get; }
         public Command CleanupCommand { get; }
@@ -174,7 +176,7 @@ namespace Screwdriver.ViewModels
         public string SearchQuery
         {
             get => _query;
-            set { if (Set(ref _query, value)) { Raise(nameof(IsSearching)); Raise(nameof(HasFirmware)); ShowDevices(); } }
+            set { if (Set(ref _query, value)) { Raise(nameof(IsSearching)); Raise(nameof(ShowGenerics)); Raise(nameof(HasFirmware)); ShowDevices(); } }
         }
         public bool IsSearching => _query.Trim().Length > 0;
         public bool HasNoMatches => IsSearching && Devices.Count == 0;
@@ -368,6 +370,10 @@ namespace Screwdriver.ViewModels
         {
             Problems.Clear();
             foreach (var r in _results.Where(r => ProblemRow.Applies(r.Device)).OrderBy(r => r.Device.Name)) Problems.Add(new ProblemRow(r, _repairs.TryGetValue(r.Device.InstanceId, out var repair) ? repair : null));
+            Generics.Clear();
+            foreach (var d in _results.Select(r => r.Device).Where(d => RepairFinder.IsGeneric(d) && _repairs.ContainsKey(d.InstanceId) && !_settings.IgnoredUpdateIds.Contains(GenericRow.KeyOf(d))))
+                Generics.Add(new GenericRow(d, _repairs[d.InstanceId]));
+            Raise(nameof(ShowGenerics));
             Raise(nameof(ShowProblems));
             Raise(nameof(DevicesTab));
 
@@ -686,21 +692,34 @@ namespace Screwdriver.ViewModels
 
         private IReadOnlyDictionary<string, Repair> _repairs = new Dictionary<string, Repair>();
 
-        /// <summary>Sürücüsüz kalmış aygıtların sürücüsünü yedeklerde arar.</summary>
+        public ObservableCollection<GenericRow> Generics { get; } = new ObservableCollection<GenericRow>();
+        public bool ShowGenerics => Generics.Count > 0 && !IsSearching;
+
+        /// <summary>Üreticisinin sürücüsünü kaybetmiş aygıtların sürücüsünü yedeklerde arar.</summary>
         private async Task FindRepairsAsync()
         {
             var results = _results;
-            var devices = results.Select(r => r.Device).Where(RepairFinder.Applies).ToList();
-            var known = new[] { _settings.LastBackupFolder, AutoBackupLog.Load()?.Folder ?? "" };
-            var found = devices.Count == 0 ? new Dictionary<string, Repair>()
-                : await Task.Run(() => RepairFinder.Find(RepairFinder.Backups(known.Where(f => f.Length > 0 && !IsNetworkPath(f))), devices));
+            var devices = results.Select(r => r.Device).ToList();
+            var known = new[] { _settings.LastBackupFolder, AutoBackupLog.Load()?.Folder ?? "" }.Where(f => f.Length > 0 && !IsNetworkPath(f)).ToList();
+            IReadOnlyDictionary<string, Repair> found = new Dictionary<string, Repair>();
+            try
+            {
+                found = await Task.Run(async () =>
+                {
+                    var backups = RepairFinder.Backups(known);
+                    if (backups.Count == 0) return found;
+                    var installed = (await BackupService.GetStoreAsync(CancellationToken.None)).Select(p => p.OriginalName).ToList();
+                    return RepairFinder.Find(backups, devices, installed);
+                });
+            }
+            catch (Exception ex) when (ex is InvalidOperationException || ex is IOException || ex is UnauthorizedAccessException) { /* Yalnızca öneri; taramayı etkilemez. */ }
             if (results != _results || (found.Count == 0 && _repairs.Count == 0)) return;
             _repairs = found;
             ShowDevices();
         }
 
-        private Task RepairAsync(ProblemRow row) => RestoreAsync(onMessage =>
-            ElevatedWorker.RestoreAsync(row.Repair!.Folder, new[] { row.Repair.Index }, _settings.CreateRestorePoint, onMessage));
+        private Task RepairAsync(Repair repair) => RestoreAsync(onMessage =>
+            ElevatedWorker.RestoreAsync(repair.Folder, new[] { repair.Index }, _settings.CreateRestorePoint, onMessage));
 
         private void ShowCleanup(IReadOnlyList<DriverPackage> store)
         {

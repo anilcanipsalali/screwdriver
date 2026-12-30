@@ -234,7 +234,7 @@
                                     <Border Style="{StaticResource Card}">
                                         <DockPanel>
                                             <TextBlock Text="{Binding Icon}" Style="{StaticResource RowIcon}" Foreground="{DynamicResource Bad}" />
-                                            <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="{l:Localize 'Yedekten onar'}" VerticalAlignment="Center" Margin="16,0,0,0" CommandParameter="{Binding}"
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="{l:Localize 'Yedekten onar'}" VerticalAlignment="Center" Margin="16,0,0,0" CommandParameter="{Binding Repair}"
                                                     Command="{Binding DataContext.RepairCommand, RelativeSource={RelativeSource AncestorType=Window}}" Visibility="{Binding CanRepair, Converter={StaticResource Visible}}" />
                                             <StackPanel>
                                                 <TextBlock Text="{Binding Name}" Style="{StaticResource Name}" />
@@ -249,6 +249,28 @@
                         </ItemsControl>
                         <TextBlock Text="{l:Localize 'Diğer aygıtlar'}" Style="{StaticResource Section}" Margin="0,8,0,0" />
                     </StackPanel>
+                    <ItemsControl ItemsSource="{Binding Generics}" IsTabStop="False" Margin="0,0,0,12" Visibility="{Binding ShowGenerics, Converter={StaticResource Visible}}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:GenericRow}">
+                                <Border Style="{StaticResource Card}">
+                                    <DockPanel>
+                                        <TextBlock Text="{Binding Icon}" Style="{StaticResource RowIcon}" />
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                                            <Button Style="{StaticResource Primary}" Content="{l:Localize 'Yedekten onar'}" CommandParameter="{Binding Repair}"
+                                                    Command="{Binding DataContext.RepairCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                            <Button Style="{StaticResource Link}" Content="{l:Localize 'Yoksay'}" ToolTip="{l:Localize 'Bu aygıt için bir daha önerme'}" CommandParameter="{Binding}"
+                                                    Command="{Binding DataContext.IgnoreGenericCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                        </StackPanel>
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Name}" Style="{StaticResource Name}" />
+                                            <TextBlock Text="{Binding Text}" Style="{StaticResource Sub}" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding Advice}" Style="{StaticResource Sub}" Foreground="{DynamicResource AccentText}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                     <TextBlock Margin="0,0,8,12" TextWrapping="Wrap"
                                Text="{l:Localize 'Windows\'la birlikte gelen Microsoft sürücüleri ve sanal aygıtlar listelenmez; onları Windows Update güncel tutar.'}">
                         <TextBlock.Style>

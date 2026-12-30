@@ -30,6 +30,20 @@ namespace Screwdriver.Core
 
     public static class InfText
     {
+        /// <summary>.inf dosyasının model satırlarındaki donanım kimlikleri: "%Ad% = Bölüm, KİMLİK, UYUMLU…".</summary>
+        public static HashSet<string> Ids(string inf)
+        {
+            var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var raw in inf.Split('\n'))
+            {
+                var line = raw.Split(';')[0];
+                var equals = line.IndexOf('=');
+                if (equals < 0 || line.IndexOf('\\', equals) < 0) continue;
+                foreach (var part in line.Substring(equals + 1).Split(',').Skip(1)) ids.Add(part.Trim().Trim('"'));
+            }
+            return ids;
+        }
+
         /// <summary>.inf dosyası bu donanım kimliğini destekliyor mu? Kimlik daha uzun bir kimliğin parçasıysa sayılmaz.</summary>
         public static bool Supports(string inf, string id)
         {
