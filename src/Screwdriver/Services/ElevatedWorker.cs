@@ -15,7 +15,9 @@ namespace Screwdriver.Services
     /// <summary>Arayüz ile yönetici olarak açılan ikinci süreç arasındaki köprü.</summary>
     public static class ElevatedWorker
     {
-        public const string InstallVerb = "--install", RollbackVerb = "--rollback", RestoreVerb = "--restore", CleanVerb = "--clean";
+        public const string InstallVerb = "--install", RollbackVerb = "--rollback", RestoreVerb = "--restore", CleanVerb = "--clean", ComponentsVerb = "--components";
+
+        public static bool IsVerb(string? verb) => verb is InstallVerb or RollbackVerb or RestoreVerb or CleanVerb or ComponentsVerb;
 
         /// <returns>Kullanıcı yönetici iznini reddettiyse false.</returns>
         public static Task<bool> InstallAsync(IEnumerable<string> updateIds, bool restorePoint, Action<WorkerMessage> onMessage) =>
@@ -32,6 +34,10 @@ namespace Screwdriver.Services
         /// <returns>Kullanıcı yönetici iznini reddettiyse false.</returns>
         public static Task<bool> CleanAsync(IEnumerable<string> infNames, Action<WorkerMessage> onMessage) =>
             LaunchAsync(CleanVerb, string.Join(",", infNames), onMessage);
+
+        /// <returns>Kullanıcı yönetici iznini reddettiyse false.</returns>
+        public static Task<bool> UpdateComponentsAsync(IEnumerable<string> ids, bool restorePoint, Action<WorkerMessage> onMessage) =>
+            LaunchAsync(ComponentsVerb, $"{string.Join(",", ids)} {(restorePoint ? "1" : "0")}", onMessage);
 
         private static async Task<bool> LaunchAsync(string verb, string arguments, Action<WorkerMessage> onMessage)
         {
@@ -87,6 +93,7 @@ namespace Screwdriver.Services
                 var installer = new Installer(Send);
                 var restorePoint = args.Length > 3 && args[3] == "1";
                 if (args[0] == RollbackVerb) installer.Rollback(args[2]);
+                else if (args[0] == ComponentsVerb) installer.InstallComponentsAsync(args[2].Split(','), restorePoint).GetAwaiter().GetResult();
                 else if (args[0] == CleanVerb) installer.Clean(args[2].Split(','));
                 else if (args[0] == RestoreVerb) installer.Restore(Encoding.UTF8.GetString(Convert.FromBase64String(args[2])), args[4].Split(',').Select(int.Parse).ToList(), restorePoint);
                 else

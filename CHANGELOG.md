@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.0
+
+- New *Components* tab: shows the installed .NET, Visual C++ and Java versions, updates .NET and Visual C++ with Microsoft's own installers, and marks versions whose support has ended. Nothing is removed, and nothing that is not installed is offered.
+- Interrupted downloads continue where they stopped.
+
 ## 1.5.0
 
 - Scanning no longer waits when the catalog limits searches: results appear right away and the rest is completed in the background.

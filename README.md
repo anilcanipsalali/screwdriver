@@ -21,6 +21,7 @@ The file is not digitally signed yet, so Windows may show a SmartScreen warning 
 - **Cleans up** old driver packages that were replaced by newer ones and are not in use.
 - **Logs driver changes** made by other programs, with the time and, when Windows recorded it, the program.
 - **Tells you about new NVIDIA drivers** and links to the download page; it does not install them.
+- **Updates shared components**: newer .NET and Visual C++ versions from Microsoft, only for the ones already installed. It also shows Java and marks versions whose support has ended.
 - **Shows the BIOS version** with a link to the manufacturer. It never updates the BIOS.
 - **Optional weekly check** that runs without a window and notifies you only when there is something new.
 

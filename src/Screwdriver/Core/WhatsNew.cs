@@ -10,6 +10,11 @@ namespace Screwdriver.Core
         /// <summary>Yeniden eskiye. Her yeni sürümde buraya ve CHANGELOG.md'ye bir bölüm eklenir; testler unutulanı yakalar.</summary>
         public static IReadOnlyList<(Version Version, IReadOnlyList<string> Items)> All => new (Version, IReadOnlyList<string>)[]
         {
+            (new Version(1, 6, 0), new[]
+            {
+                L.T("Yeni Bileşenler sekmesi: kurulu .NET, Visual C++ ve Java sürümlerini gösterir, .NET ve Visual C++ için yenisini Microsoft'tan kurar, desteği bitenleri belirtir."),
+                L.T("Yarıda kesilen indirmeler kaldığı yerden sürer."),
+            }),
             (new Version(1, 5, 0), new[]
             {
                 L.T("Tarama daha hızlı ve hiç bekletmiyor: sonuçlar hemen görünür, kalanlar arka planda tamamlanır."),

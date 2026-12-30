@@ -118,6 +118,16 @@ namespace Screwdriver.ViewModels
             return new ResultReport(title, good > 0 && freed.Length > 0 ? L.F($"{freed} yer açıldı.") : "", failed == 0 ? "good" : good > 0 ? "warn" : "bad", FailedFirst(items), notes, reboot: false);
         }
 
+        public static ResultReport ForComponents(IReadOnlyList<ResultItem> items, IReadOnlyList<string> notes, bool reboot)
+        {
+            var good = items.Count(i => i.Succeeded);
+            var failed = items.Count(i => i.Kind == ResultKind.Failed);
+            var title = good == 0 ? (failed > 0 ? L.T("Bileşenler güncellenemedi") : L.T("Bileşenler zaten güncel"))
+                : L.F($"{good} bileşen güncellendi") + (failed > 0 ? L.F($", {failed} tanesi güncellenemedi") : "");
+            return new ResultReport(title, failed > 0 ? L.T("Güncellenemeyenler eski sürümüyle çalışmaya devam eder; yeniden deneyebilirsiniz.") : "",
+                failed == 0 ? "good" : good > 0 ? "warn" : "bad", FailedFirst(items), notes, reboot);
+        }
+
         /// <param name="completed">Geri yükleme sonuna kadar çalıştı mı?</param>
         public static ResultReport ForRestore(IReadOnlyList<ResultItem> items, IReadOnlyList<string> notes, bool reboot, bool completed)
         {

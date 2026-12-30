@@ -18,7 +18,7 @@ namespace Screwdriver.Services
     /// Yönetici olarak çalışan kısım. Arayüzden yalnızca paket kimliği alır; paketi kendisi indirir,
     /// özetini doğrular ve pnputil ile kurar. İmza denetimini Windows yapar, bu denetim hiç kapatılmaz.
     /// </summary>
-    public sealed class Installer
+    public sealed partial class Installer
     {
         private const int BackupsPerDevice = 2;
         private readonly Action<WorkerMessage> _send;
@@ -131,25 +131,14 @@ namespace Screwdriver.Services
             if (file.Sha256.Length == 0) throw new InvalidOperationException(L.T("Katalog dosya özetini vermedi; doğrulanamayan paket kurulmaz."));
 
             var cab = Path.Combine(work, index + ".cab");
-            using (var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false))
+            var lastPercent = -1;
+            await Downloader.DownloadAsync(http, url, cab, (done, length) =>
             {
-                response.EnsureSuccessStatusCode();
-                var length = response.Content.Headers.ContentLength ?? 0;
-                using var source = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
-                using var target = File.Create(cab);
-                var buffer = new byte[1 << 17];
-                long done = 0;
-                int read, lastPercent = -1;
-                while ((read = await source.ReadAsync(buffer, 0, buffer.Length).ConfigureAwait(false)) > 0)
-                {
-                    await target.WriteAsync(buffer, 0, read).ConfigureAwait(false);
-                    done += read;
-                    var percent = length > 0 ? (int)(100 * done / length) : 0;
-                    if (percent == lastPercent) continue;
-                    lastPercent = percent;
-                    Progress(id, (50 * index + percent / 2) / total, L.F($"İndiriliyor: {details.Title} (%{percent})"));
-                }
-            }
+                var percent = length > 0 ? (int)(100 * done / length) : 0;
+                if (percent == lastPercent) return;
+                lastPercent = percent;
+                Progress(id, (50 * index + percent / 2) / total, L.F($"İndiriliyor: {details.Title} (%{percent})"));
+            }, CancellationToken.None).ConfigureAwait(false);
 
             using (var sha = SHA256.Create())
             using (var stream = File.OpenRead(cab))
@@ -384,9 +373,9 @@ namespace Screwdriver.Services
         }
 
         /// <returns>Sorun varsa kullanıcıya gösterilecek açıklama, yoksa null.</returns>
-        private static string? TryCreateRestorePoint()
+        private static string? TryCreateRestorePoint(string? advice = null)
         {
-            var advice = L.T(" Kuruluma devam edildi; eski sürücüye Geçmiş sekmesinden dönebilirsiniz.");
+            advice ??= L.T(" Kuruluma devam edildi; eski sürücüye Geçmiş sekmesinden dönebilirsiniz.");
             try
             {
                 var before = LastRestorePoint();

@@ -138,6 +138,42 @@ namespace Screwdriver.ViewModels
         public static string KeyOf(NvidiaRelease release) => "nvidia-" + release.Version;
     }
 
+    /// <summary>Kurulu .NET, Visual C++ ya da Java.</summary>
+    public sealed class ComponentRow
+    {
+        public ComponentRow(InstalledComponent component, bool isChecked)
+        {
+            Component = component;
+            Name = $"{component.Name} ({component.Architecture})";
+            Source = component.Kind switch
+            {
+                ComponentKind.VisualCpp => L.T("Microsoft · oyunlar ve programlar kullanır"),
+                ComponentKind.DotNet => L.T("Microsoft · .NET programları kullanır"),
+                _ => L.T("Java programları kullanır"),
+            };
+            Version = component.Kind == ComponentKind.Java ? "" : component.Version.ToString();
+            Status = component.State switch
+            {
+                ComponentState.UpToDate => L.T("Güncel"),
+                ComponentState.UpdateAvailable => L.F($"Yeni sürüm: {component.Latest}"),
+                ComponentState.Unsupported => L.F($"Desteği bitti · {component.EndOfSupport:MMM yyyy}"),
+                ComponentState.SelfManaged => L.T("Kendi sayfasından güncellenir"),
+                _ => isChecked ? L.T("Denetlenemedi") : L.T("Denetlenmedi"),
+            };
+            Tone = component.State == ComponentState.UpdateAvailable ? "accent" : "muted";
+            Url = component.State is ComponentState.Unsupported or ComponentState.SelfManaged && component.Url.Length > 0 ? component.Url : null;
+        }
+
+        public InstalledComponent Component { get; }
+        public string Name { get; }
+        public string Source { get; }
+        public string Version { get; }
+        public string Status { get; }
+        public string Tone { get; }
+        public string? Url { get; }
+        public bool CanUpdate => Component.State == ComponentState.UpdateAvailable;
+    }
+
     /// <summary>Yerini yenisi almış, silinebilecek paket.</summary>
     public sealed class CleanupRow : Observable
     {
