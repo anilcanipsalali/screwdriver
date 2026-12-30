@@ -117,6 +117,8 @@ namespace Screwdriver.Core
         public string CreatedAt { get; set; } = "";
         public string Computer { get; set; } = "";
         public string Board { get; set; } = "";
+        /// <summary>Aylık görev mi aldı? Yalnızca böyle yedekler kendiliğinden silinir.</summary>
+        public bool Automatic { get; set; }
         public long SizeBytes { get; set; }
         public List<BackupItem> Packages { get; set; } = new List<BackupItem>();
     }

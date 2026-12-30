@@ -48,7 +48,7 @@ namespace Screwdriver.Services
             finally { File.Delete(file); }
         }
 
-        public static async Task<BackupResult> CreateAsync(string parent, IProgress<(double Percent, string Text)> progress, CancellationToken ct)
+        public static async Task<BackupResult> CreateAsync(string parent, IProgress<(double Percent, string Text)> progress, CancellationToken ct, bool automatic = false)
         {
             var packages = await GetPackagesAsync(ct).ConfigureAwait(false);
             if (packages.Count == 0) throw new InvalidOperationException(L.T("Yedeklenecek üretici sürücüsü bulunamadı."));
@@ -63,7 +63,7 @@ namespace Screwdriver.Services
             var result = new BackupResult
             {
                 Folder = folder,
-                Manifest = { CreatedAt = now.ToString("s"), Computer = Environment.MachineName, Board = Board },
+                Manifest = { CreatedAt = now.ToString("s"), Computer = Environment.MachineName, Board = Board, Automatic = automatic },
             };
             Directory.CreateDirectory(folder);
             var completed = false;

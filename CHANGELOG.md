@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.8.0
+
+- *Repair from backup*: if a device has lost its driver and one of your backups has it, one button restores it.
+- *Automatic backup* (off by default): backs up once a month to a folder you choose. Skipped when the drivers have not changed; only the last two automatic backups are kept, and your own backups are never touched.
+- Pin a device you do not want to update, from its details.
+- The size of the backups kept for going back is shown, and they can be deleted.
+- A pending restart is shown until the computer has been restarted.
+- The weekly check also covers .NET and Visual C++, and announces each new version once.
+
 ## 1.7.0
 
 - NVIDIA graphics drivers can be downloaded from NVIDIA and installed from the app. The file's NVIDIA signature is verified, only the display driver is installed, and the previous driver is backed up first. Windows 10 and early Windows 11 versions cannot open the package, so they still get a link to the download page.

@@ -58,7 +58,8 @@ namespace Screwdriver.ViewModels
         private readonly Settings _settings;
         private readonly Action<string> _notify;
         private bool _isWeekly;
-        private string _weeklyText = "";
+        private string _weeklyText = "", _autoBackupText = "";
+        private bool _isAutoBackup;
 
         public SettingsViewModel(Settings settings, Action<string> notify)
         {
@@ -82,7 +83,9 @@ namespace Screwdriver.ViewModels
 
             Guard(L.T("Haftalık denetim güncellenemedi: "), () => WeeklyCheck.FollowApp(_settings));
             Guard(L.T("Başlat menüsü kısayolu güncellenemedi: "), StartMenu.FollowApp);
+            Guard(L.T("Otomatik yedek güncellenemedi: "), AutoBackup.FollowApp);
             LoadWeeklyCheck();
+            LoadAutoBackup();
         }
 
         public IReadOnlyList<Choice> Languages { get; }
@@ -139,11 +142,60 @@ namespace Screwdriver.ViewModels
                 {
                     if (!value) { WeeklyCheck.Disable(); return; }
                     WeeklyCheck.Enable(_settings);
-                    try { Notifier.Show(L.T("Haftalık denetim açık"), L.T("Yeni bir sürücü bulunursa böyle bir bildirim göreceksiniz.")); }
+                    try { Notifier.Show(L.T("Haftalık denetim açık"), L.T("Yeni bir güncelleme bulunursa böyle bir bildirim göreceksiniz.")); }
                     catch (Exception ex) { _notify(L.T("Haftalık denetim açıldı ama Windows bildirimi gösterilemedi: ") + ex.Message); }
                 });
                 LoadWeeklyCheck();
             }
+        }
+
+        /// <summary>Klasör seçtirir; vazgeçilirse null. Testlerde değiştirilir.</summary>
+        public Func<string?> PickFolder { get; set; } = () => null;
+
+        /// <summary>Aylık yedek açık mı? Tek doğru kaynak Görev Zamanlayıcı'dır.</summary>
+        public bool IsAutoBackupOn
+        {
+            get => _isAutoBackup;
+            set
+            {
+                if (!value) Guard(L.T("Otomatik yedek ayarlanamadı: "), AutoBackup.Disable);
+                else if (PickFolder() is { } folder)
+                {
+                    _settings.AutoBackupFolder = folder;
+                    _settings.Save();
+                    Guard(L.T("Otomatik yedek ayarlanamadı: "), AutoBackup.Enable);
+                }
+                LoadAutoBackup();
+            }
+        }
+
+        public void ChangeAutoBackupFolder()
+        {
+            if (PickFolder() is not { } folder) return;
+            _settings.AutoBackupFolder = folder;
+            _settings.Save();
+            LoadAutoBackup();
+        }
+
+        public string AutoBackupText { get => _autoBackupText; private set => Set(ref _autoBackupText, value); }
+
+        private void LoadAutoBackup()
+        {
+            DateTime? next = null;
+            Guard(L.T("Görev Zamanlayıcı okunamadı: "), () => next = ScheduledTask.NextRun(AutoBackup.TaskName));
+            _isAutoBackup = next != null;
+            var folder = _settings.AutoBackupFolder;
+            var log = AutoBackupLog.Load();
+            AutoBackupText = next == null ? "" : L.F($"Klasör: {folder}\nSonraki yedek: {next:d MMMM}. Bilgisayar kapalıysa açıldıktan sonra alınır.")
+                + (log == null || !DateTime.TryParse(log.At, out var at) ? "" : "\n" + (log.Outcome switch
+                {
+                    "created" => L.F($"Son yedek: {at:d MMMM}."),
+                    "unchanged" => L.F($"{at:d MMMM}: sürücüler değişmediği için yeni yedek gerekmedi."),
+                    _ => L.F($"{at:d MMMM}: yedek alınamadı. {log.Error}"),
+                }))
+                + (string.Equals(System.IO.Path.GetPathRoot(folder), System.IO.Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase)
+                    ? "\n" + L.T("Bu klasör Windows'la aynı diskte; format atacaksanız yedeği başka bir diske de kopyalayın.") : "");
+            Raise(nameof(IsAutoBackupOn));
         }
 
         public string WeeklyCheckText { get => _weeklyText; private set => Set(ref _weeklyText, value); }
@@ -174,9 +226,9 @@ namespace Screwdriver.ViewModels
             _isWeekly = next != null;
             var last = CheckLog.Load();
             var result = last == null || !DateTime.TryParse(last.At, out var at) ? ""
-                : L.F($"\nSon denetim: {at:d MMMM HH:mm}, ") + (last.Updates > 0 ? L.F($"{last.Updates} yeni sürücü") : last.Error.Length > 0 ? L.T("tamamlanamadı") : L.T("yeni sürücü yok"));
+                : L.F($"\nSon denetim: {at:d MMMM HH:mm}, ") + (last.Updates > 0 ? L.F($"{last.Updates} güncelleme") : last.Error.Length > 0 ? L.T("tamamlanamadı") : L.T("güncelleme yok"));
             WeeklyCheckText = next == null
-                ? L.T("Haftada bir penceresiz tarar, yalnızca yeni sürücü varsa bildirir. Hiçbir şeyi kendiliğinden kurmaz.")
+                ? L.T("Haftada bir penceresiz tarar; yalnızca yeni sürücü, .NET ya da Visual C++ sürümü varsa bildirir. Hiçbir şeyi kendiliğinden kurmaz.")
                 : L.F($"Sonraki denetim: {next:d MMMM dddd HH:mm}. Bilgisayar kapalıysa açıldıktan sonra yapılır.{result}");
             Raise(nameof(IsWeeklyCheckOn));
         }

@@ -52,7 +52,7 @@ namespace Screwdriver.ViewModels
 
     public sealed class DeviceRow
     {
-        public DeviceRow(DeviceResult r)
+        public DeviceRow(DeviceResult r, bool isPinned)
         {
             Result = r;
             Name = r.Device.Name;
@@ -60,7 +60,8 @@ namespace Screwdriver.ViewModels
             Source = string.Join(" · ", new[] { DeviceClasses.Label(r.Device.DeviceClass), r.Device.Provider }.Where(s => s.Length > 0));
             Version = r.Device.HasDriver ? $"{r.Device.DriverVersion}  ·  {r.Device.DriverDate:dd.MM.yyyy}" : L.T("Sürücü yok");
             Tone = r.Status == DeviceStatus.UpdateAvailable ? "accent" : r.Status == DeviceStatus.Failed ? "bad" : "muted";
-            Status = StatusText(r.Status);
+            Status = isPinned ? L.T("Sabitlendi, güncellenmez") : StatusText(r.Status);
+            if (isPinned) Tone = "muted";
             Tip = r.Error;
             (VendorName, VendorUrl) = DeviceClasses.VendorPage(r.Device);
         }
@@ -94,13 +95,16 @@ namespace Screwdriver.ViewModels
     /// <summary>Windows'un sorun bildirdiği aygıt.</summary>
     public sealed class ProblemRow
     {
-        public ProblemRow(DeviceResult r)
+        /// <param name="repair">Yedekte bu aygıtın sürücüsü varsa.</param>
+        public ProblemRow(DeviceResult r, Repair? repair = null)
         {
             var d = r.Device;
+            Repair = repair;
+            var inBackup = repair == null ? "" : L.F($"{repair.BackedUpAt:d MMMM yyyy} tarihli yedeğinizde bu aygıtın sürücüsü var ({repair.Version}).");
             Name = d.Name;
             Icon = DeviceClasses.Icon(d.DeviceClass);
             Text = HealthCheck.Describe(d.ProblemCode);
-            Advice = r.Status == DeviceStatus.UpdateAvailable && r.Update != null
+            Advice = repair != null ? inBackup : r.Status == DeviceStatus.UpdateAvailable && r.Update != null
                 ? L.T("Bu aygıt için Güncellemeler sekmesinde bir sürücü var.") : HealthCheck.Advise(d.ProblemCode);
             // Adı bilinmeyen aygıtı üreticinin sitesinde bulmanın tek yolu model kimliğidir.
             Source = d.HasDriver || d.HardwareIds.Count == 0 ? DeviceClasses.Label(d.DeviceClass) : $"{DeviceClasses.Label(d.DeviceClass)} · {d.HardwareIds[d.HardwareIds.Count > 1 ? 1 : 0]}";
@@ -111,6 +115,8 @@ namespace Screwdriver.ViewModels
         public string Source { get; }
         public string Text { get; }
         public string Advice { get; }
+        public Repair? Repair { get; }
+        public bool CanRepair => Repair != null;
 
         public static bool Applies(InstalledDevice d) => HealthCheck.IsFault(d.ProblemCode) || HealthCheck.NeedsReboot(d.ProblemCode);
     }
@@ -198,6 +204,26 @@ namespace Screwdriver.ViewModels
         }
 
         public DriverPackage Package { get; }
+        public string Name { get; }
+        public string Detail { get; }
+        public string Size { get; }
+        public bool IsSelected { get => _isSelected; set => Set(ref _isSelected, value); }
+    }
+
+    /// <summary>Güncelleme öncesi alınmış, silinebilecek yedek.</summary>
+    public sealed class RollbackBackupRow : Observable
+    {
+        private bool _isSelected;
+
+        public RollbackBackupRow(RollbackBackup backup)
+        {
+            Backup = backup;
+            Name = backup.DeviceName.Length > 0 ? backup.DeviceName : backup.Name;
+            Detail = string.Join(" · ", new[] { backup.Version, $"{backup.CreatedAt:d MMM yyyy}" }.Where(t => t.Length > 0));
+            Size = UpdateRow.SizeText(backup.SizeBytes);
+        }
+
+        public RollbackBackup Backup { get; }
         public string Name { get; }
         public string Detail { get; }
         public string Size { get; }

@@ -27,10 +27,14 @@ namespace Screwdriver.ViewModels
     public sealed class DeviceDetails : Sheet
     {
         private readonly InstalledDevice _device;
+        private readonly Action<bool>? _pin;
+        private bool _isPinned;
 
+        /// <param name="pin">Sabitleme değişince çağrılır; güncellemesi hiç aranmayan aygıtlarda null.</param>
         /// <param name="package">Aygıtın üretici paketi; Windows'la gelen sürücülerde ya da depo okunmadıysa null.</param>
-        public DeviceDetails(DeviceResult result, DriverPackage? package, IEnumerable<HistoryRow> history)
+        public DeviceDetails(DeviceResult result, DriverPackage? package, IEnumerable<HistoryRow> history, bool isPinned = false, Action<bool>? pin = null)
         {
+            (_isPinned, _pin) = (isPinned, pin);
             var d = _device = result.Device;
             Icon = DeviceClasses.Icon(d.DeviceClass);
             HasProblem = d.ProblemCode != 0 && ProblemRow.Applies(d);
@@ -58,6 +62,8 @@ namespace Screwdriver.ViewModels
         public IReadOnlyList<KeyValuePair<string, string>> Fields { get; }
         public IReadOnlyList<HistoryRow> History { get; }
         public bool HasHistory => History.Count > 0;
+        public bool CanPin => _pin != null;
+        public bool IsPinned { get => _isPinned; set { if (Set(ref _isPinned, value)) _pin?.Invoke(value); } }
         /// <summary>Model kimliği; seri numarası içermez.</summary>
         public string HardwareId => _device.HardwareIds.Count > 1 ? _device.HardwareIds[1] : _device.HardwareIds.FirstOrDefault() ?? "";
 

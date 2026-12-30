@@ -23,6 +23,12 @@ namespace Screwdriver.Services
         public int CheckHour { get; set; } = 12;
         public bool CheckNvidia { get; set; } = true;
         public bool CheckComponents { get; set; } = true;
+        /// <summary>Kullanıcının güncellenmesini istemediği aygıt modelleri (<see cref="InstalledDevice.ModelId"/>).</summary>
+        public List<string> PinnedDevices { get; set; } = new List<string>();
+        /// <summary>Aylık yedeklerin konacağı klasör.</summary>
+        public string AutoBackupFolder { get; set; } = "";
+        /// <summary>Yeniden başlatma isteyen son kurulumun zamanı.</summary>
+        public string RebootSince { get; set; } = "";
         /// <summary>System, tr veya en.</summary>
         public string Language { get; set; } = L.System;
         /// <summary>Uygulamanın kendi yeni sürümlerine bakılsın mı?</summary>

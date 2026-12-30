@@ -128,6 +128,14 @@ namespace Screwdriver.ViewModels
                 failed == 0 ? "good" : good > 0 ? "warn" : "bad", FailedFirst(items), notes, reboot);
         }
 
+        public static ResultReport ForDeletedBackups(IReadOnlyList<ResultItem> items, string freed, IReadOnlyList<string> notes)
+        {
+            var good = items.Count(i => i.Succeeded);
+            var failed = items.Count - good;
+            var title = good == 0 ? L.T("Yedekler silinemedi") : L.F($"{good} yedek silindi") + (failed > 0 ? L.F($", {failed} tanesi yerinde kaldı") : "");
+            return new ResultReport(title, good > 0 && freed.Length > 0 ? L.F($"{freed} yer açıldı.") : "", failed == 0 ? "good" : good > 0 ? "warn" : "bad", FailedFirst(items), notes, reboot: false);
+        }
+
         /// <param name="completed">Geri yükleme sonuna kadar çalıştı mı?</param>
         public static ResultReport ForRestore(IReadOnlyList<ResultItem> items, IReadOnlyList<string> notes, bool reboot, bool completed)
         {

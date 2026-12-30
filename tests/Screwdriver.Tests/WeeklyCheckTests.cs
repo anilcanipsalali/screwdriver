@@ -38,15 +38,15 @@ namespace Screwdriver.Tests
 
         [Fact]
         public void Ignored_installed_and_repeated_packages_are_not_announced() => Assert.Equal(new[] { "Ağ" }, WeeklyCheck.Pending(
-            new[] { Result("Ağ", "1"), Result("Ağ 2", "1"), Result("Ses", "2"), Result("USB", "3", DeviceStatus.UpToDate) }, new[] { "2" }));
+            new[] { Result("Ağ", "1"), Result("Ağ 2", "1"), Result("Ses", "2"), Result("USB", "3", DeviceStatus.UpToDate) }, new[] { "2" }, Array.Empty<string>()));
 
         [Fact]
         public void Notification_names_the_devices()
         {
-            Assert.Equal("Yeni bir sürücü var", WeeklyCheck.Title(new[] { "Ağ" }));
+            Assert.Equal("Yeni bir güncelleme var", WeeklyCheck.Title(new[] { "Ağ" }));
             Assert.Equal("Ağ. Görmek için tıklayın.", WeeklyCheck.Body(new[] { "Ağ" }));
-            Assert.Equal("5 yeni sürücü var", WeeklyCheck.Title(new[] { "a", "b", "c", "d", "e" }));
-            Assert.Equal("a, b, c ve 2 aygıt daha. Görmek için tıklayın.", WeeklyCheck.Body(new[] { "a", "b", "c", "d", "e" }));
+            Assert.Equal("5 yeni güncelleme var", WeeklyCheck.Title(new[] { "a", "b", "c", "d", "e" }));
+            Assert.Equal("a, b, c ve 2 tane daha. Görmek için tıklayın.", WeeklyCheck.Body(new[] { "a", "b", "c", "d", "e" }));
         }
     }
 }

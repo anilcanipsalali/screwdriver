@@ -39,6 +39,10 @@
                         <TextBlock Text="{Binding Status}" Foreground="{DynamicResource Muted}" />
                         <TextBlock Text="{Binding BackgroundText}" Foreground="{DynamicResource Muted}" />
                     </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,2,0,0" Visibility="{Binding IsRebootPending, Converter={StaticResource Visible}}">
+                        <TextBlock Text="{l:Localize 'Son kurulum için yeniden başlatma bekleniyor.'}" Foreground="{DynamicResource AccentText}" VerticalAlignment="Center" />
+                        <Button Style="{StaticResource Link}" Content="{l:Localize 'Yeniden başlat'}" Command="{Binding RestartWindowsCommand}" Padding="8,0" />
+                    </StackPanel>
                 </StackPanel>
             </DockPanel>
 
@@ -230,6 +234,8 @@
                                     <Border Style="{StaticResource Card}">
                                         <DockPanel>
                                             <TextBlock Text="{Binding Icon}" Style="{StaticResource RowIcon}" Foreground="{DynamicResource Bad}" />
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="{l:Localize 'Yedekten onar'}" VerticalAlignment="Center" Margin="16,0,0,0" CommandParameter="{Binding}"
+                                                    Command="{Binding DataContext.RepairCommand, RelativeSource={RelativeSource AncestorType=Window}}" Visibility="{Binding CanRepair, Converter={StaticResource Visible}}" />
                                             <StackPanel>
                                                 <TextBlock Text="{Binding Name}" Style="{StaticResource Name}" />
                                                 <TextBox Text="{Binding Source, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" Foreground="{DynamicResource Muted}" FontSize="12" Padding="0" Margin="-2,3,0,0" />
@@ -436,6 +442,21 @@
                     </Border>
                     <Border Style="{StaticResource Card}" Padding="20,18">
                         <DockPanel>
+                            <TextBlock Text="&#xE787;" Style="{StaticResource RowIcon}" FontSize="24" Margin="0,0,20,0" />
+                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding Preferences.IsAutoBackupOn}" AutomationProperties.Name="{l:Localize 'Otomatik yedek'}" />
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                                <TextBlock Text="{l:Localize 'Otomatik yedek'}" Style="{StaticResource Name}" />
+                                <TextBlock Style="{StaticResource Sub}" TextWrapping="Wrap" LineHeight="18"
+                                           Text="{l:Localize 'Ayda bir, seçtiğiniz klasöre kendiliğinden yedek alır. Sürücüler değişmediyse almaz; kendi aldıklarından son ikisini tutar, sizin aldıklarınıza dokunmaz.'}" />
+                                <StackPanel Visibility="{Binding Preferences.IsAutoBackupOn, Converter={StaticResource Visible}}">
+                                    <TextBlock Text="{Binding Preferences.AutoBackupText}" Style="{StaticResource Sub}" Foreground="{DynamicResource AccentText}" TextWrapping="Wrap" LineHeight="18" Margin="0,6,0,0" />
+                                    <Button Style="{StaticResource Link}" Content="{l:Localize 'Klasörü değiştir'}" HorizontalAlignment="Left" Margin="-8,2,0,0" Command="{Binding ChangeAutoBackupFolderCommand}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Padding="20,18">
+                        <DockPanel>
                             <TextBlock Text="&#xE777;" Style="{StaticResource RowIcon}" FontSize="24" Margin="0,0,20,0" />
                             <Button DockPanel.Dock="Right" Content="{l:Localize 'Yedek klasörünü seç'}" Width="190" Padding="16,9" VerticalAlignment="Center" Command="{Binding RestoreCommand}" />
                             <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
@@ -476,8 +497,35 @@
                             </ItemsControl>
                         </StackPanel>
                     </Border>
-                    <TextBlock Style="{StaticResource Sub}" TextWrapping="Wrap" Margin="4,8,12,0" LineHeight="18"
-                               Text="{l:Localize 'Bu uygulamayla bir sürücüyü güncellediğinizde eskisi ayrıca otomatik yedeklenir ve Geçmiş sekmesinden geri dönerken kullanılır. Her aygıt için son iki yedek tutulur.'}" />
+                    <Border Style="{StaticResource Card}" Padding="20,18">
+                        <StackPanel>
+                            <DockPanel>
+                                <TextBlock Text="&#xE81C;" Style="{StaticResource RowIcon}" FontSize="24" Margin="0,0,20,0" />
+                                <Button DockPanel.Dock="Right" Content="{l:Localize 'Seçilenleri sil'}" Width="190" Padding="16,9" VerticalAlignment="Center" Command="{Binding DeleteBackupsCommand}"
+                                        Visibility="{Binding HasRollbackBackups, Converter={StaticResource Visible}}" />
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                                    <TextBlock Text="{l:Localize 'Geri dönüş yedekleri'}" Style="{StaticResource Name}" />
+                                    <TextBlock Style="{StaticResource Sub}" TextWrapping="Wrap" LineHeight="18"
+                                               Text="{l:Localize 'Bir sürücüyü güncellediğinizde eskisi burada saklanır ve Geçmiş\'ten geri dönerken kullanılır. Her aygıt için son ikisi tutulur; ekran kartı sürücüleri büyüktür.'}" />
+                                    <TextBlock Text="{Binding RollbackBackupsText}" Style="{StaticResource Sub}" Foreground="{DynamicResource AccentText}" Margin="0,6,0,0" />
+                                </StackPanel>
+                            </DockPanel>
+                            <ItemsControl ItemsSource="{Binding RollbackBackupRows}" IsTabStop="False" Margin="0,10,0,0" Visibility="{Binding HasRollbackBackups, Converter={StaticResource Visible}}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:RollbackBackupRow}">
+                                        <DockPanel Margin="0,7">
+                                            <CheckBox IsChecked="{Binding IsSelected}" AutomationProperties.Name="{Binding Name}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Size}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="16,0,0,0" />
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding Detail}" Style="{StaticResource Sub}" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </ScrollViewer>
 
@@ -721,6 +769,14 @@
                                         <DockPanel Margin="0,4">
                                             <TextBlock Text="{l:Localize 'Donanım kimliği'}" Width="170" Foreground="{DynamicResource Muted}" />
                                             <TextBox Text="{Binding HardwareId, Mode=OneWay}" Style="{StaticResource ReadOnlyText}" />
+                                        </DockPanel>
+                                        <DockPanel Margin="0,14,0,0" Visibility="{Binding CanPin, Converter={StaticResource Visible}}">
+                                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding IsPinned}" AutomationProperties.Name="{l:Localize 'Bu aygıtı sabitle'}" />
+                                            <StackPanel Margin="0,0,24,0">
+                                                <TextBlock Text="{l:Localize 'Bu aygıtı sabitle'}" Style="{StaticResource Name}" />
+                                                <TextBlock Style="{StaticResource Sub}" TextWrapping="Wrap" LineHeight="18"
+                                                           Text="{l:Localize 'Screwdriver bu aygıt için güncelleme göstermez ve bildirmez. Windows Update yine de güncelleyebilir.'}" />
+                                            </StackPanel>
                                         </DockPanel>
                                         <StackPanel Visibility="{Binding HasHistory, Converter={StaticResource Visible}}">
                                             <TextBlock Text="{l:Localize 'Bu aygıtın geçmişi'}" Style="{StaticResource Section}" Margin="0,16,0,4" />

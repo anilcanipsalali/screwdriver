@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Screwdriver.Core;
@@ -91,9 +90,8 @@ namespace Screwdriver.Services
                 .ThenBy(f => f, StringComparer.OrdinalIgnoreCase).Select(f => (Path: f, Text: File.ReadAllText(f))).ToList();
             foreach (var id in gpu.RankedIds)
             {
-                var pattern = new Regex(Regex.Escape(id) + @"(?![&\w])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
                 foreach (var file in files)
-                    if (pattern.IsMatch(file.Text)) return file.Path;
+                    if (InfText.Supports(file.Text, id)) return file.Path;
             }
             return null;
         }

@@ -26,6 +26,9 @@ namespace Screwdriver.Core
 
         public bool HasDriver => DriverVersion != null;
 
+        /// <summary>Aygıtın modeli; seri numarası içermez ve aygıt başka bir yuvaya takılınca değişmez.</summary>
+        public string ModelId => HardwareIds.FirstOrDefault() ?? InstanceId;
+
         /// <summary>28: aygıt için hiç sürücü kurulmamış.</summary>
         public bool IsMissingDriver => !HasDriver && ProblemCode == 28;
     }

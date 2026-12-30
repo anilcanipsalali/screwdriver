@@ -35,6 +35,11 @@ namespace Screwdriver
                 ShutdownMode = ShutdownMode.OnExplicitShutdown;
                 Shutdown(await WeeklyCheck.RunAsync());
             }
+            else if (verb == AutoBackup.Verb)
+            {
+                ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                Shutdown(await AutoBackup.RunAsync());
+            }
             else if (verb == "--report" && e.Args.Length > 1)
             {
                 ShutdownMode = ShutdownMode.OnExplicitShutdown;

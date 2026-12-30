@@ -263,6 +263,26 @@ namespace Screwdriver.Services
             }
         }
 
+        /// <summary>Güncelleme öncesi yedekleri siler. Kayıtlar kalır; eski sürücü hâlâ depodaysa yine geri dönülebilir.</summary>
+        public void DeleteBackups(IReadOnlyList<string> names)
+        {
+            var existing = RollbackBackups.List().Select(b => b.Name).ToList();
+            var history = History.Load();
+            foreach (var name in names)
+            {
+                var message = new WorkerMessage { Kind = "result", UpdateId = name, Name = name, Outcome = "failed" };
+                if (!existing.Contains(name, StringComparer.OrdinalIgnoreCase)) message.Text = L.T("Yedek bulunamadı.");
+                else if (!Tools.TryDeleteFolder(BackupPath(name))) message.Text = L.T("Silinemedi; dosyalar kullanımda olabilir.");
+                else
+                {
+                    message.Outcome = "removed";
+                    foreach (var e in history.Where(e => e.Backup.Equals(name, StringComparison.OrdinalIgnoreCase))) e.Backup = "";
+                    History.Save(history);
+                }
+                _send(message);
+            }
+        }
+
         private static IReadOnlyDictionary<string, InstalledDevice> Snapshot() =>
             DeviceScanner.GetDevices().ToDictionary(d => d.InstanceId, StringComparer.OrdinalIgnoreCase);
 

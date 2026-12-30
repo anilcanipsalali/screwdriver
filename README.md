@@ -18,12 +18,15 @@ The file is not digitally signed yet, so Windows may show a SmartScreen warning 
 - **Checks the device after installing.** If Windows reports a problem, it offers to go back to the previous driver, which was backed up first.
 - **Shows devices with problems** and the first thing to try.
 - **Backs up and restores** manufacturer drivers, for example before formatting. You can verify a backup and choose which drivers to restore; no internet is needed.
+- **Repairs from a backup**: if a device has lost its driver and one of your backups has it, one button restores it.
+- **Optional monthly backup** to a folder you choose. It is skipped when the drivers have not changed, keeps its last two backups and never touches yours.
+- **Pins devices** you do not want to update.
 - **Cleans up** old driver packages that were replaced by newer ones and are not in use.
 - **Logs driver changes** made by other programs, with the time and, when Windows recorded it, the program.
 - **Installs new NVIDIA graphics drivers** when you ask. The package comes directly from NVIDIA, its signature is verified, and only the display driver is installed. On Windows 10 and early Windows 11 versions, which cannot open the package, it links to the download page instead.
 - **Updates shared components**: newer .NET and Visual C++ versions from Microsoft, only for the ones already installed. It also shows Java and marks versions whose support has ended.
 - **Shows the BIOS version** with a link to the manufacturer. It never updates the BIOS.
-- **Optional weekly check** that runs without a window and notifies you only when there is something new.
+- **Optional weekly check** of drivers, .NET and Visual C++ that runs without a window and notifies you only when there is something new.
 
 ## What it changes on your computer
 

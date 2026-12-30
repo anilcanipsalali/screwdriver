@@ -20,6 +20,10 @@ Yedek ve temizlik sekmesi, üretici sürücülerini seçilen klasöre `pnputil /
 
 Geri yükleme yönetici izni ister ve aygıtta daha yeni bir sürücü varsa onu değiştirmez. Yedek klasörü seçilince içindekiler listelenir; yalnızca istenen paketler yüklenebilir.
 
+Otomatik yedek (varsayılan olarak kapalı) her ayın ilk günü Görev Zamanlayıcı ile penceresiz çalışır. Klasördeki en yeni yedek bugünkü paketlerle aynıysa yenisi alınmaz. Yalnızca bu görevin aldığı yedekler silinir ve son ikisi tutulur; içine başka dosya konmuş ya da başka bilgisayara ait klasörlere dokunulmaz.
+
+Sürücüsüz kalan bir aygıtın (kod 1, 18, 28) sürücüsü bilinen yedeklerden birinde varsa Tüm aygıtlar sekmesinde "Yedekten onar" düğmesi çıkar. Sürücüsü olup da çalışmayan aygıtlarda bunun yerine Geçmiş'teki geri dönüş kullanılır.
+
 Yedeği doğrula, dosyaların SHA-256 özetini `backup.json` ile, imza dosyalarını Windows'un kendi denetimiyle karşılaştırır. 1.3.0'dan önceki yedeklerde özet bulunmadığı için yalnızca boyutlara ve imzalara bakılır.
 
 Bir paket ancak mimarisi ve Windows sürümü uyuyorsa, aygıtı kurulu sürücü kadar özel bir kimlikle destekliyorsa, sürümü daha yeni ve tarihi daha eski değilse önerilir.
@@ -31,6 +35,10 @@ Geçmiş sekmesi, bu uygulamayla yapılanların yanında başka programların de
 ## Aygıt ayrıntıları, arama ve BIOS
 
 Tüm aygıtlar sekmesinde bir aygıta tıklayınca sürücüsünün sürümü, imzalayanı, kurulduğu an, donanım kimliği ve o aygıtın geçmişi açılır. Arama kutusu (Ctrl+F) Windows'la gelen sürücülerde de arar. Üstteki kart anakart modelini ve BIOS sürümünü gösterir, üreticinin sayfasına bağlantı verir; BIOS güncellemesi yapılmaz.
+
+## Aygıt sabitleme
+
+Aygıtın ayrıntılarından sabitlenen model için güncelleme gösterilmez ve bildirilmez. Windows bir paketi desteklediği bütün aygıtlara kurduğu için, paketin değiştireceği aygıtlardan biri bile sabitse paket hiç önerilmez. Windows Update bundan etkilenmez.
 
 ## Bileşenler
 
