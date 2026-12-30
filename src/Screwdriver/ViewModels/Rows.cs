@@ -152,6 +152,7 @@ namespace Screwdriver.ViewModels
         {
             Name = gpu.Name;
             Url = DeviceClasses.Localized(release.Url);
+            Release = release;
             Key = NvidiaSource.KeyOf(release.Version);
             Version = release.Version;
             Size = release.Size;
@@ -175,6 +176,9 @@ namespace Screwdriver.ViewModels
         public bool CanInstall { get; }
         public string Hint { get; }
         public string LicenseUrl => NvidiaSource.LicensePage;
+        public NvidiaRelease Release { get; }
+        public bool HasNotes => Release.Notes.Count > 0;
+        public bool HasNoNotes => !HasNotes;
     }
 
     /// <summary>Kurulu .NET, Visual C++ ya da Java.</summary>
@@ -266,9 +270,22 @@ namespace Screwdriver.ViewModels
 
         public HistoryRow(DriverChange c) : this(c.At, c.DeviceName, c.OldVersion, c.NewVersion, c.Cause) => RightText = L.T("Screwdriver dışında değişti");
 
+        public HistoryRow(Crash c) : this(c.At.ToString("s"), c.Kind switch
+        {
+            CrashKind.BlueScreen => L.T("Mavi ekran"),
+            CrashKind.Graphics => L.T("Ekran kartı sürücüsü hata verdi"),
+            _ => L.T("Beklenmedik kapanma"),
+        }, "", "", "")
+        {
+            IsCrash = c.Kind != CrashKind.PowerLoss;
+            Change = c.Kind == CrashKind.PowerLoss ? L.T("Elektrik kesintisi ya da güç düğmesi de olabilir") : c.CodeText.Length > 0 ? c.CodeText : c.Records > 1 ? L.F($"Art arda {c.Records} kayıt") : L.T("Windows kaydetti");
+            RightText = L.T("Windows'un kaydı");
+        }
+
         private HistoryRow(string at, string device, string oldVersion, string newVersion, string cause)
         {
             DeviceName = device;
+            NewVersion = newVersion;
             Change = $"{(oldVersion.Length > 0 ? oldVersion : L.T("Sürücü yok"))}  →  {newVersion}";
             At = DateTime.TryParse(at, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : DateTime.MinValue;
             When = (At > DateTime.MinValue ? At.ToString("d MMM yyyy HH:mm") : "") + (cause.Length > 0 ? "  ·  " + cause : "");
@@ -279,11 +296,33 @@ namespace Screwdriver.ViewModels
         public string DeviceName { get; }
         public string Change { get; }
         public DateTime At { get; }
+        public bool IsCrash { get; }
+        public string NewVersion { get; }
         public string When { get; }
         public string RightText { get; } = "";
         /// <summary>Güncellemeden sonra ortaya çıkan sorun; yoksa boş.</summary>
         public string Problem { get; } = "";
         public bool CanRollback => !Entry.RolledBack;
+    }
+
+    /// <summary>Son sürücü değişikliğinden sonra çökmelerin arttığı uyarısı.</summary>
+    public sealed class CrashWarning
+    {
+        public CrashWarning(string device, string version, DateTime since, CrashComparison c, HistoryRow? rollback)
+        {
+            Key = $"crash-{device}-{version}";
+            Rollback = rollback;
+            Title = L.F($"{device}: son sürücüsünden sonra çökmeler arttı");
+            Text = L.F($"{version} sürümü kurulduğundan beri ({since:d MMMM}, {c.DaysAfter} gün) {c.After} çökme oldu. Önceki {c.DaysBefore} günde {c.Before} çökme vardı.")
+                + " " + (rollback != null ? L.T("Neden kesin olarak bu sürücü olmayabilir, ama önceki sürüme dönüp denemek iyi bir ilk adımdır.") : L.T("Neden kesin olarak bu sürücü olmayabilir. Daha yeni ya da daha eski bir sürümünü deneyebilirsiniz."));
+        }
+
+        /// <summary>Yoksayılanlar listesindeki kimliği.</summary>
+        public string Key { get; }
+        public string Title { get; }
+        public string Text { get; }
+        public HistoryRow? Rollback { get; }
+        public bool CanRollback => Rollback != null;
     }
 
     internal static class DeviceClasses

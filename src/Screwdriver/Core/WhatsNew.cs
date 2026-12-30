@@ -10,6 +10,12 @@ namespace Screwdriver.Core
         /// <summary>Yeniden eskiye. Her yeni sürümde buraya ve CHANGELOG.md'ye bir bölüm eklenir; testler unutulanı yakalar.</summary>
         public static IReadOnlyList<(Version Version, IReadOnlyList<string> Items)> All => new (Version, IReadOnlyList<string>)[]
         {
+            (new Version(1, 9, 0), new[]
+            {
+                L.T("Çökme takibi: Windows'un kaydettiği mavi ekranlar ve ekran kartı hataları Geçmiş'te görünür. Bir sürücüden sonra çökmeler artarsa uyarır."),
+                L.T("NVIDIA sürücülerinde Ne değişti? düğmesi sürüm notlarını gösterir."),
+                L.T("Yedekler sıkıştırılır ve diskte yaklaşık yarı yer kaplar."),
+            }),
             (new Version(1, 8, 0), new[]
             {
                 L.T("Yedekten onar: üreticisinin sürücüsünü kaybeden bir aygıtın sürücüsü yedeğinizde varsa tek düğmeyle geri yüklenir."),

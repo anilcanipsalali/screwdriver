@@ -183,8 +183,9 @@ namespace Screwdriver.ViewModels
         {
             DateTime? next = null;
             Guard(L.T("Görev Zamanlayıcı okunamadı: "), () => next = ScheduledTask.NextRun(AutoBackup.TaskName));
-            _isAutoBackup = next != null;
             var folder = _settings.AutoBackupFolder;
+            if (!AutoBackup.HasFolder(_settings)) next = null; // Kapalı görünür; açınca klasör yeniden seçilir.
+            _isAutoBackup = next != null;
             var log = AutoBackupLog.Load();
             AutoBackupText = next == null ? "" : L.F($"Klasör: {folder}\nSonraki yedek: {next:d MMMM}. Bilgisayar kapalıysa açıldıktan sonra alınır.")
                 + (log == null || !DateTime.TryParse(log.At, out var at) ? "" : "\n" + (log.Outcome switch
@@ -193,7 +194,7 @@ namespace Screwdriver.ViewModels
                     "unchanged" => L.F($"{at:d MMMM}: sürücüler değişmediği için yeni yedek gerekmedi."),
                     _ => L.F($"{at:d MMMM}: yedek alınamadı. {log.Error}"),
                 }))
-                + (string.Equals(System.IO.Path.GetPathRoot(folder), System.IO.Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase)
+                + (Tools.IsOnWindowsDrive(folder)
                     ? "\n" + L.T("Bu klasör Windows'la aynı diskte; format atacaksanız yedeği başka bir diske de kopyalayın.") : "");
             Raise(nameof(IsAutoBackupOn));
         }

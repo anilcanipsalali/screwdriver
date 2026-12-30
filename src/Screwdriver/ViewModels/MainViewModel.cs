@@ -58,6 +58,9 @@ namespace Screwdriver.ViewModels
             BackupCommand = new Command(_ => _ = PickAndBackupAsync(), () => !IsBusy);
             RestoreCommand = new Command(_ => _ = PickAndRestoreAsync(), () => !IsBusy);
             InstallNvidiaCommand = new Command(_ => _ = ConfirmAndInstallNvidiaAsync(Nvidia!), () => !IsBusy && Nvidia is { CanInstall: true });
+            ShowReleaseNotesCommand = new Command(_ => Sheet = new ReleaseNotesSheet(Nvidia!.Release));
+            IgnoreCrashesCommand = new Command(_ => { AddIgnored(CrashWarning!.Key); ShowCrashWarning(); }, () => !IsBusy);
+            CompressBackupCommand = new Command(_ => _ = CompressLastBackupAsync(), () => !IsBusy);
             IgnoreNvidiaCommand = new Command(_ => { AddIgnored(Nvidia!.Key); ShowNvidia(); }, () => !IsBusy);
             UpdateComponentsCommand = new Command(_ => _ = ConfirmAndUpdateComponentsAsync(), () => !IsBusy && HasComponentUpdates);
             RepairCommand = new Command(repair => _ = RepairAsync((Repair)repair!), () => !IsBusy);
@@ -70,7 +73,7 @@ namespace Screwdriver.ViewModels
             CheckAppCommand = new Command(_ => _ = CheckAppAsync(manual: true), () => !IsBusy);
             SkipAppCommand = new Command(_ => { AddIgnored(AppKey(_appRelease!)); ShowApp(null); }, () => !IsUpdatingApp);
             ShowDetailsCommand = new Command(row => ShowDetails(((DeviceRow)row!).Result));
-            ShowProblemReportCommand = new Command(_ => Sheet = new ReportSheet(ProblemReport.Create(_results, Firmware, _settings, _messages.ToList())));
+            ShowProblemReportCommand = new Command(_ => Sheet = new ReportSheet(ProblemReport.Create(_results, Firmware, _settings, _messages.ToList(), _crashes)));
             CloseSheetCommand = new Command(_ => { if (Sheet is RestoreSheet { IsChecking: true }) _backup?.Cancel(); Sheet = null; });
             RunSheetCommand = new Command(_ => _ = RestoreSelectedAsync((RestoreSheet)Sheet!), () => !IsBusy && Sheet is RestoreSheet { Selected: { Count: > 0 } });
             VerifyBackupCommand = new Command(_ => _ = VerifyAsync((RestoreSheet)Sheet!), () => !IsBusy);
@@ -119,6 +122,9 @@ namespace Screwdriver.ViewModels
         public Command CopySheetCommand { get; }
         public Command ClearSearchCommand { get; }
         public Command InstallNvidiaCommand { get; }
+        public Command ShowReleaseNotesCommand { get; }
+        public Command IgnoreCrashesCommand { get; }
+        public Command CompressBackupCommand { get; }
         public Command IgnoreNvidiaCommand { get; }
         public Command UpdateComponentsCommand { get; }
         public Command RepairCommand { get; }
@@ -282,6 +288,7 @@ namespace Screwdriver.ViewModels
                 _ = CheckNvidiaAsync();
                 _ = LoadComponentsAsync();
                 _ = FindRepairsAsync();
+                _ = LoadCrashesAsync();
             }
             catch (OperationCanceledException) { Status = L.T("Tarama iptal edildi"); return; }
             catch (Exception ex) { Status = L.T("Tarama tamamlanamadı"); Notice = ex.Message; return; }
@@ -645,6 +652,7 @@ namespace Screwdriver.ViewModels
                 BackupSummary = L.F($"{packages.Count} sürücü paketi · yaklaşık {UpdateRow.SizeText(packages.Sum(p => p.SizeBytes))}");
                 ShowCleanup(store);
                 await LoadRollbackBackupsAsync();
+                await CheckLastBackupAsync();
             }
             catch (Exception ex) { BackupSummary = CleanupSummary = ex.Message; }
         }
@@ -797,19 +805,50 @@ namespace Screwdriver.ViewModels
                 _settings.Save();
                 Raise(nameof(LastBackupFolder));
                 Raise(nameof(HasLastBackup));
+                CanCompressBackup = false;
 
                 var items = result.Failures.Select(f => new ResultItem(BackupService.DisplayName(f.Package), f.Error, ResultKind.Failed))
                     .Concat(result.Manifest.Packages.Select(p => new ResultItem(p.Name, $"{DeviceClasses.Label(p.DeviceClass)} · {p.Provider} · {p.Version}", ResultKind.BackedUp)));
                 var notes = new List<string>();
-                if (IsOnWindowsDrive(result.Folder)) notes.Add(L.T("Bu yedek Windows'un kurulu olduğu diskte. Format atacaksanız önce USB belleğe ya da başka bir diske kopyalayın."));
+                if (Tools.IsOnWindowsDrive(result.Folder)) notes.Add(L.T("Bu yedek Windows'un kurulu olduğu diskte. Format atacaksanız önce USB belleğe ya da başka bir diske kopyalayın."));
                 notes.Add(L.T("Format sonrasında yedek klasöründeki Screwdriver.exe dosyasını açıp Yedek ve temizlik sekmesinden geri yükleyebilirsiniz; internet gerekmez."));
-                var report = ResultReport.ForBackup(items.ToList(), result.Folder, UpdateRow.SizeText(result.Manifest.SizeBytes), notes);
+                var report = ResultReport.ForBackup(items.ToList(), result.Folder, UpdateRow.SizeText(result.Manifest.SizeBytes) + (result.DiskBytes > 0 && result.DiskBytes < result.Manifest.SizeBytes * 9 / 10 ? L.F($" (diskte {UpdateRow.SizeText(result.DiskBytes)})") : ""), notes);
                 Report = report;
                 Status = report.Title;
             }
             catch (OperationCanceledException) { Status = L.T("Yedekleme iptal edildi"); }
             catch (Exception ex) { Status = L.T("Yedek alınamadı"); Notice = L.T("Yedek alınamadı. ") + ex.Message; }
             finally { _backup = null; IsBackingUp = false; ProgressText = ""; }
+        }
+
+        private bool _canCompressBackup;
+        /// <summary>Son yedek 1.9'dan önce alınmış ve sıkıştırılmamış.</summary>
+        public bool CanCompressBackup { get => _canCompressBackup; private set => Set(ref _canCompressBackup, value); }
+
+        private async Task CheckLastBackupAsync()
+        {
+            var folder = _settings.LastBackupFolder;
+            CanCompressBackup = HasLastBackup && await Task.Run(() => Tools.CanCompress(folder) && BackupService.Load(folder) is { SizeBytes: > 100 << 20 } backup && Tools.DiskSize(folder) >= backup.SizeBytes * 9 / 10);
+        }
+
+        private async Task CompressLastBackupAsync()
+        {
+            var folder = _settings.LastBackupFolder;
+            Notice = "";
+            Progress = 0;
+            ProgressText = L.T("Yedek sıkıştırılıyor…");
+            IsBackingUp = true;
+            using var cancel = _backup = new CancellationTokenSource();
+            try
+            {
+                var before = await Task.Run(() => Tools.DiskSize(folder));
+                await Task.Run(() => Tools.CompressAsync(folder, cancel.Token));
+                var after = await Task.Run(() => Tools.DiskSize(folder));
+                Status = L.F($"Yedek sıkıştırıldı: {UpdateRow.SizeText(before)}  →  {UpdateRow.SizeText(after)}");
+            }
+            catch (OperationCanceledException) { Status = L.T("Sıkıştırma iptal edildi; yedek kullanılabilir durumda."); }
+            finally { _backup = null; IsBackingUp = false; ProgressText = ""; }
+            await CheckLastBackupAsync();
         }
 
         private async Task PickAndRestoreAsync()
@@ -889,13 +928,10 @@ namespace Screwdriver.ViewModels
             else Notice = L.T("Klasör artık yok: ") + path;
         }
 
-        private static bool IsOnWindowsDrive(string path) =>
-            string.Equals(Path.GetPathRoot(path), Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase);
-
         private static bool IsNetworkPath(string path)
         {
-            var root = Path.GetPathRoot(path);
-            return root.StartsWith(@"\\", StringComparison.Ordinal) || new DriveInfo(root).DriveType == DriveType.Network;
+            var root = Tools.Root(path);
+            return root.Length == 0 || root.StartsWith(@"\\", StringComparison.Ordinal) || new DriveInfo(root).DriveType == DriveType.Network;
         }
 
         /// <returns>Yönetici izni verildi mi ve kullanıcıya iletilecek notlar.</returns>
@@ -953,8 +989,53 @@ namespace Screwdriver.ViewModels
         {
             HistoryRows.Clear();
             var ours = History.Load().Select(e => new HistoryRow(e, _results.Select(r => r.Device).FirstOrDefault(d => d.Name == e.DeviceName && d.InfName.Equals(e.NewInf, StringComparison.OrdinalIgnoreCase))));
-            foreach (var row in ours.Concat(ChangeTracker.Load().Select(c => new HistoryRow(c))).OrderByDescending(h => h.At)) HistoryRows.Add(row);
+            foreach (var row in ours.Concat(ChangeTracker.Load().Select(c => new HistoryRow(c))).Concat(_crashes.Select(c => new HistoryRow(c))).OrderByDescending(h => h.At)) HistoryRows.Add(row);
             Raise(nameof(HasHistory));
+            ShowCrashWarning();
+        }
+
+        private IReadOnlyList<Crash> _crashes = Array.Empty<Crash>();
+        private DateTime _crashLogStart = DateTime.MaxValue;
+        private CrashWarning? _crashWarning;
+        /// <summary>Çökmeler son sürücü değişikliğinden sonra arttıysa; yoksa null.</summary>
+        public CrashWarning? CrashWarning { get => _crashWarning; private set => Set(ref _crashWarning, value); }
+
+        private async Task LoadCrashesAsync()
+        {
+            (_crashes, _crashLogStart) = await Task.Run(CrashLog.Read);
+            LoadHistory();
+            if (CrashWarning == null || _settings.CrashNoticed == CrashWarning.Key) return;
+            // Uyarı Geçmiş'te kalır; üstteki bildirim her sürüm için bir kez gösterilir.
+            _settings.CrashNoticed = CrashWarning.Key;
+            _settings.Save();
+            if (Notice.Length == 0) Notice = CrashWarning.Title + L.T(". Ayrıntılar Geçmiş sekmesinde.");
+        }
+
+        private void ShowCrashWarning()
+        {
+            CrashWarning = null;
+            if (_crashes.Count == 0) return;
+            var changes = HistoryRows.Where(h => !h.IsCrash && h.NewVersion.Length > 0 && h.At > DateTime.MinValue).ToList(); // Yeniden eskiye
+            var gpu = _results.Select(r => r.Device).Where(d => d.HasDriver && d.DeviceClass.Equals("Display", StringComparison.OrdinalIgnoreCase)).OrderByDescending(d => d.InstallDate).FirstOrDefault();
+            if (gpu != null)
+            {
+                var row = changes.FirstOrDefault(h => h.DeviceName == gpu.Name && h.NewVersion == gpu.DriverVersion!.ToString());
+                if (Warn(gpu.Name, gpu.DriverVersion!.ToString(), row?.At ?? gpu.InstallDate, _crashes.Where(c => c.IsGraphics), row)) return;
+            }
+            // Diğer mavi ekranlar hangi sürücüden geldiğini söylemez; en son değişen sürücüyle karşılaştırılır.
+            if (changes.FirstOrDefault() is { } last) Warn(last.DeviceName, last.NewVersion, last.At, _crashes.Where(c => !c.IsGraphics), last);
+        }
+
+        private bool Warn(string device, string version, DateTime? since, IEnumerable<Crash> crashes, HistoryRow? change)
+        {
+            if (since == null) return false;
+            var comparison = CrashRules.Compare(crashes, since.Value, DateTime.Now, _crashLogStart);
+            if (!comparison.IsWorse) return false;
+            if (_results.FirstOrDefault(r => r.Device.Name == device)?.Device is { } d && NvidiaSource.FindGpu(new[] { d }) != null) version = NvidiaSource.DriverNumber(Versions.Parse(version)) ?? version;
+            var warning = new CrashWarning(device, version, since.Value, comparison, change is { CanRollback: true } ? change : null);
+            if (_settings.IgnoredUpdateIds.Contains(warning.Key)) return false;
+            CrashWarning = warning;
+            return true;
         }
 
         /// <summary>Son taramadan beri başka programların değiştirdiği sürücüleri günlüğe ekler.</summary>

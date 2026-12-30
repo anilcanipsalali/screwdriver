@@ -21,6 +21,7 @@ The file is not digitally signed yet, so Windows may show a SmartScreen warning 
 - **Repairs from a backup**: if a device has lost its manufacturer's driver, or Windows moved it to a generic one, and one of your backups has the driver, one button restores it.
 - **Optional monthly backup** to a folder you choose. It is skipped when the drivers have not changed, keeps its last two backups and never touches yours.
 - **Pins devices** you do not want to update.
+- **Tracks crashes**: blue screens and graphics driver errors recorded by Windows are listed next to driver changes, with a warning if they increase after one.
 - **Cleans up** old driver packages that were replaced by newer ones and are not in use.
 - **Logs driver changes** made by other programs, with the time and, when Windows recorded it, the program.
 - **Installs new NVIDIA graphics drivers** when you ask. The package comes directly from NVIDIA, its signature is verified, and only the display driver is installed. On Windows 10 and early Windows 11 versions, which cannot open the package, it links to the download page instead.

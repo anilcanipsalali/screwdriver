@@ -34,6 +34,15 @@ namespace Screwdriver.Tests
         }
 
         [Fact]
+        public void Crash_warning_reads_well_in_english()
+        {
+            L.Use(L.English);
+            string Text(int after, int before) => new CrashWarning("RTX 3070", "621.47", new DateTime(2026, 12, 20), new CrashComparison { After = after, Before = before, DaysAfter = 10, DaysBefore = 14 }, null).Text;
+            Assert.StartsWith("Since version 621.47 was installed (20 December, 10 days) there were 2 crashes. In the 14 days before, there were 0.", Text(2, 0));
+            Assert.Contains("there was 1.", Text(3, 1));
+        }
+
+        [Fact]
         public void Every_text_in_the_code_has_an_english_translation()
         {
             L.Use(L.English);

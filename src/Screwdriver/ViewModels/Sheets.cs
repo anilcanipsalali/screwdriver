@@ -87,20 +87,52 @@ namespace Screwdriver.ViewModels
         public override string LinkUrl => AppUpdater.Repository + "/issues/new?template=bug_report.md";
     }
 
+    /// <summary>Başlıklar altında maddeler.</summary>
+    public abstract class NotesSheet : Sheet
+    {
+        public IReadOnlyList<KeyValuePair<string, IReadOnlyList<string>>> Sections { get; protected set; } = Array.Empty<KeyValuePair<string, IReadOnlyList<string>>>();
+        public override string CopyLabel => "";
+        public override string CopyText => "";
+    }
+
+    /// <summary>NVIDIA sürücüsünün sürüm notları.</summary>
+    public sealed class ReleaseNotesSheet : NotesSheet
+    {
+        private readonly NvidiaRelease _release;
+
+        public ReleaseNotesSheet(NvidiaRelease release)
+        {
+            _release = release;
+            var sections = new List<KeyValuePair<string, List<string>>>();
+            foreach (var line in release.Notes)
+            {
+                if (line.StartsWith("# ", StringComparison.Ordinal)) sections.Add(new KeyValuePair<string, List<string>>(line.Substring(2), new List<string>()));
+                else
+                {
+                    if (sections.Count == 0) sections.Add(new KeyValuePair<string, List<string>>("", new List<string>()));
+                    sections[sections.Count - 1].Value.Add(line);
+                }
+            }
+            Sections = sections.Where(x => x.Value.Count > 0).Select(x => new KeyValuePair<string, IReadOnlyList<string>>(x.Key, x.Value)).ToList();
+        }
+
+        public override string Title => $"NVIDIA {_release.Version}";
+        public override string Subtitle => L.T("Notlar NVIDIA'dan geldiği gibi, İngilizce gösterilir.");
+        public override string LinkLabel => _release.NotesUrl.Length > 0 ? L.T("Tüm notlar (PDF)") : L.T("NVIDIA sayfası");
+        public override string LinkUrl => _release.NotesUrl.Length > 0 ? _release.NotesUrl : DeviceClasses.Localized(_release.Url);
+    }
+
     /// <summary>Yeni sürümle gelenler.</summary>
-    public sealed class WhatsNewSheet : Sheet
+    public sealed class WhatsNewSheet : NotesSheet
     {
         public WhatsNewSheet(IReadOnlyList<(Version Version, IReadOnlyList<string> Items)> versions, bool updated)
         {
-            Versions = versions.Select(v => new KeyValuePair<string, IReadOnlyList<string>>("Screwdriver " + v.Version.ToString(v.Version.Build == 0 ? 2 : 3), v.Items)).ToList();
+            Sections = versions.Select(v => new KeyValuePair<string, IReadOnlyList<string>>("Screwdriver " + v.Version.ToString(v.Version.Build == 0 ? 2 : 3), v.Items)).ToList();
             Subtitle = updated ? L.F($"Screwdriver {AppUpdater.Current} sürümüne güncellendi.") : "";
         }
 
-        public IReadOnlyList<KeyValuePair<string, IReadOnlyList<string>>> Versions { get; }
         public override string Title => L.T("Yenilikler");
         public override string Subtitle { get; }
-        public override string CopyLabel => "";
-        public override string CopyText => "";
         public override string LinkLabel => L.T("Tüm sürümler");
         public override string LinkUrl => AppUpdater.Repository + "/releases";
     }

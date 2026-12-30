@@ -17,7 +17,7 @@ namespace Screwdriver.Services
         // Bu yollardan gelen adları üretici verir; telefon, kulaklık ve yazıcı adlarını ise çoğu zaman kullanıcı.
         private static readonly string[] NamedByMaker = { "PCI", "USB", "HDAUDIO", "ACPI", "HID", "SCSI", "DISPLAY" };
 
-        public static string Create(IReadOnlyList<DeviceResult> results, FirmwareInfo firmware, Settings settings, IEnumerable<string> messages)
+        public static string Create(IReadOnlyList<DeviceResult> results, FirmwareInfo firmware, Settings settings, IEnumerable<string> messages, IEnumerable<Crash>? crashes = null)
         {
             var text = new StringBuilder();
             text.AppendLine($"Screwdriver {AppUpdater.Current} | {L.Language} | theme {settings.Theme} | weekly check log: {CheckLog.Load()?.At ?? "-"} {CheckLog.Load()?.Error}".TrimEnd());
@@ -28,6 +28,7 @@ namespace Screwdriver.Services
             Section(text, "Devices with a problem", results.Where(r => r.Device.ProblemCode != 0).Select(r => $"{Name(r.Device)} | code {r.Device.ProblemCode} | {Describe(r.Device)}"));
             Section(text, "Third-party drivers", results.Where(r => r.Status != DeviceStatus.NotChecked).OrderBy(r => r.Status)
                 .Select(r => $"{Name(r.Device)} | {Describe(r.Device)} | {r.Status}{(r.Update == null ? "" : " -> " + r.Update.Details.Version)}{(r.Error == null ? "" : " | " + r.Error)}"));
+            Section(text, "Crashes recorded by Windows (90 days)", (crashes ?? Enumerable.Empty<Crash>()).Select(c => $"{c.At:yyyy-MM-dd HH:mm} | {c.Kind} {c.CodeText} | records {c.Records}"));
             Section(text, "Recent messages", messages);
             return Anonymize(text.ToString(), Environment.UserName, Environment.MachineName, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         }

@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Screwdriver.Core;
@@ -59,6 +60,54 @@ namespace Screwdriver.Services
 
         /// <summary>pnputil Windows hata koduyla çıkar; açıklaması kendi çıktısından daha anlaşılırdır.</summary>
         public static string PnpError(int code) => L.F($"{new Win32Exception(code).Message} (pnputil hatası {code})");
+
+        /// <returns>Yolun diski (C:\ ya da \\sunucu\paylaşım); ayar dosyasından gelen yol boş ya da bozuksa boş.</returns>
+        public static string Root(string path)
+        {
+            try { return path.Length == 0 ? "" : Path.GetPathRoot(path) ?? ""; }
+            catch (ArgumentException) { return ""; }
+        }
+
+        public static bool IsOnWindowsDrive(string path) => Root(path).Equals(Root(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Klasörü Windows'un kendi dosya sıkıştırmasıyla küçültür; dosyalar her programda eskisi gibi açılır. Yalnızca NTFS'te çalışır,
+        /// başka diskte ya da hata olursa dosyalar olduğu gibi kalır.
+        /// </summary>
+        public static async Task CompressAsync(string folder, CancellationToken ct)
+        {
+            if (!CanCompress(folder)) return;
+            // XPRESS16K ölçümde 3,0 GB'lık yedeği 14 saniyede 1,5 GB'a indirdi; LZX 80 saniyede 1,3 GB'a.
+            try { await RunAsync("compact.exe", $"/c /s:\"{folder.TrimEnd('\\')}\" /a /i /q /exe:xpress16k *", ct).ConfigureAwait(false); }
+            catch (Win32Exception) { }
+        }
+
+        public static bool CanCompress(string folder)
+        {
+            try
+            {
+                var root = Root(folder);
+                return root.Length > 0 && !root.StartsWith(@"\\", StringComparison.Ordinal) && new DriveInfo(root) is { IsReady: true, DriveFormat: "NTFS" };
+            }
+            catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is UnauthorizedAccessException) { return false; }
+        }
+
+        /// <summary>Klasörün diskte gerçekten kapladığı yer; sıkıştırılmış dosyalarda boyutundan küçüktür.</summary>
+        public static long DiskSize(string folder)
+        {
+            try
+            {
+                return new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f =>
+                {
+                    var low = GetCompressedFileSizeW(f.FullName, out var high);
+                    return low == uint.MaxValue && Marshal.GetLastWin32Error() != 0 ? f.Length : ((long)high << 32) + low;
+                });
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { return 0; }
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern uint GetCompressedFileSizeW(string file, out uint high);
 
         public static long FolderSize(string folder)
         {

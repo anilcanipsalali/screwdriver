@@ -16,6 +16,8 @@ namespace Screwdriver.Services
     public sealed class BackupResult
     {
         public string Folder { get; set; } = "";
+        /// <summary>Sıkıştırıldıktan sonra diskte kapladığı yer.</summary>
+        public long DiskBytes { get; set; }
         public BackupManifest Manifest { get; set; } = new BackupManifest();
         public List<(DriverPackage Package, string Error)> Failures { get; } = new List<(DriverPackage, string)>();
     }
@@ -103,6 +105,11 @@ namespace Screwdriver.Services
                 CopyApp(folder);
                 Json.Write(Path.Combine(folder, ManifestName), result.Manifest);
                 completed = true;
+                progress.Report((100, L.T("Yedek sıkıştırılıyor…")));
+                // Yedek bu noktada tamdır; sıkıştırma iptal edilirse yalnızca daha çok yer kaplar.
+                try { await Tools.CompressAsync(folder, ct).ConfigureAwait(false); }
+                catch (OperationCanceledException) { }
+                result.DiskBytes = Tools.DiskSize(folder);
                 return result;
             }
             finally { if (!completed) Tools.TryDeleteFolder(folder); }

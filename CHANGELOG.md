@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.9.0
+
+- *Crash tracking*: blue screens and graphics driver errors recorded by Windows are shown in History next to driver changes. If crashes increase after a driver change, you are warned and can go back to the previous driver.
+- *What changed?* shows the release notes of a new NVIDIA driver.
+- Backups are compressed with Windows' own file compression and take about half the space. An older backup can be compressed from the *Backup and cleanup* tab.
+- Fixed the app not starting when automatic backup was on and the settings file had been deleted.
+
 ## 1.8.0
 
 - *Repair from backup*: if a device has lost its manufacturer's driver and one of your backups has it, one button restores it. This includes devices that Windows moved to its generic driver.

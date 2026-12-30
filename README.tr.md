@@ -24,6 +24,8 @@ Otomatik yedek (varsayılan olarak kapalı) her ayın ilk günü Görev Zamanlay
 
 Sürücüsüz kalan bir aygıtın (kod 1, 18, 28) sürücüsü bilinen yedeklerden birinde varsa Tüm aygıtlar sekmesinde "Yedekten onar" düğmesi çıkar. Üreticinin sürücüsü kalkınca Windows çoğu zaman kendi genel sürücüsünü koyar; yedek alınırken kullanılan paket artık Windows'ta yoksa bu aygıtlar için de önerilir. Sürücüsü olup da çalışmayan aygıtlarda bunun yerine Geçmiş'teki geri dönüş kullanılır.
 
+Yedekler NTFS disklerde Windows'un kendi dosya sıkıştırmasıyla (`compact /exe:xpress16k`) küçültülür; ölçümde 3,0 GB'lık yedek 1,5 GB'a indi. Dosyalar her programda eskisi gibi açılır, başka diske kopyalanınca kendiliğinden açılmış olur.
+
 Yedeği doğrula, dosyaların SHA-256 özetini `backup.json` ile, imza dosyalarını Windows'un kendi denetimiyle karşılaştırır. 1.3.0'dan önceki yedeklerde özet bulunmadığı için yalnızca boyutlara ve imzalara bakılır.
 
 Bir paket ancak mimarisi ve Windows sürümü uyuyorsa, aygıtı kurulu sürücü kadar özel bir kimlikle destekliyorsa, sürümü daha yeni ve tarihi daha eski değilse önerilir.
@@ -35,6 +37,10 @@ Geçmiş sekmesi, bu uygulamayla yapılanların yanında başka programların de
 ## Aygıt ayrıntıları, arama ve BIOS
 
 Tüm aygıtlar sekmesinde bir aygıta tıklayınca sürücüsünün sürümü, imzalayanı, kurulduğu an, donanım kimliği ve o aygıtın geçmişi açılır. Arama kutusu (Ctrl+F) Windows'la gelen sürücülerde de arar. Üstteki kart anakart modelini ve BIOS sürümünü gösterir, üreticinin sayfasına bağlantı verir; BIOS güncellemesi yapılmaz.
+
+## Çökme takibi
+
+Geçmiş sekmesi, Windows'un Sistem günlüğündeki son 90 günün mavi ekranlarını ve ekran kartı sürücüsü hatalarını da gösterir. On dakika içindeki kayıtlar tek olay sayılır. Bir sürücü değişikliğinden sonra en az iki çökme olmuş ve sıklığı öncekinin iki katını geçmişse uyarılır; önceki en az yedi gün bilinmiyorsa uyarı verilmez. Ekran kartıyla ilgili olmayan mavi ekranlar en son değişen sürücüyle karşılaştırılır. Mavi ekran kaydı olmayan ani kapanmalar listelenir ama hesaba katılmaz. Günlük yalnızca okunur, hiçbir yere gönderilmez.
 
 ## Aygıt sabitleme
 

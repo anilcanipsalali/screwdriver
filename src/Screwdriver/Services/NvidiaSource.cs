@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Linq;
@@ -21,6 +22,10 @@ namespace Screwdriver.Services
         public string Url { get; set; } = "";
         /// <summary>Kurulum dosyası; adres NVIDIA'nın indirme sunucusu değilse boş kalır ve uygulama kurulum önermez.</summary>
         public string DownloadUrl { get; set; } = "";
+        /// <summary>Sürüm notları; "# " ile başlayan satırlar başlıktır.</summary>
+        public List<string> Notes { get; set; } = new List<string>();
+        /// <summary>Notların tamamı (PDF); yoksa boş.</summary>
+        public string NotesUrl { get; set; } = "";
     }
 
     /// <summary>
@@ -35,11 +40,14 @@ namespace Screwdriver.Services
         public const string LicensePage = "https://www.nvidia.com/en-us/drivers/geforce-license/";
         private const string DownloadPage = "https://www.nvidia.com/en-us/drivers/";
         private static readonly TimeSpan CacheTime = TimeSpan.FromHours(6);
+        private const int CacheFormat = 2;
 
         public sealed class CacheEntry
         {
             public string At { get; set; } = "";
             public string Gpu { get; set; } = "";
+            /// <summary>Kaydın içeriği; yeni alan eklenince artırılır ki eski kayıt kullanılmasın.</summary>
+            public int Format { get; set; }
             public NvidiaRelease? Release { get; set; }
         }
 
@@ -50,8 +58,7 @@ namespace Screwdriver.Services
         public static async Task<NvidiaRelease?> GetLatestAsync(string gpuName, CancellationToken ct, bool useCache = true)
         {
             var cache = useCache ? Json.Read<CacheEntry>(CachePath) : null;
-            // 1.5 ve öncesinin kaydında indirme adresi yoktur.
-            if (cache?.Release is { DownloadUrl: { Length: > 0 } } && cache.Gpu == gpuName && DateTime.TryParse(cache.At, CultureInfo.InvariantCulture, DateTimeStyles.None, out var at)
+            if (cache is { Format: CacheFormat, Release: not null } && cache.Gpu == gpuName && DateTime.TryParse(cache.At, CultureInfo.InvariantCulture, DateTimeStyles.None, out var at)
                 && DateTime.Now - at < CacheTime && at <= DateTime.Now) return cache.Release;
 
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
@@ -64,7 +71,7 @@ namespace Screwdriver.Services
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(CachePath)!);
-                Json.Write(CachePath, new CacheEntry { At = DateTime.Now.ToString("s"), Gpu = gpuName, Release = release });
+                Json.Write(CachePath, new CacheEntry { Format = CacheFormat, At = DateTime.Now.ToString("s"), Gpu = gpuName, Release = release });
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { /* Önbellek yalnızca hız içindir. */ }
             return release;
@@ -103,6 +110,9 @@ namespace Screwdriver.Services
                 Released = DateTime.TryParseExact(Text("ReleaseDateTime"), "ddd MMM dd, yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
                     ? date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "",
                 Url = SafePage(Text("DetailsURL")),
+                Notes = ParseNotes(Uri.UnescapeDataString(Text("ReleaseNotes"))),
+                NotesUrl = Regex.Matches(Uri.UnescapeDataString(Text("OtherNotes")), @"href=""([^""]+\.pdf)""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant).Cast<Match>()
+                    .Select(m => m.Groups[1].Value).FirstOrDefault(IsNvidia) ?? "",
                 DownloadUrl = SafeDownload(Uri.UnescapeDataString(Text("DownloadURL"))),
             };
         }
@@ -119,6 +129,20 @@ namespace Screwdriver.Services
 
         public static bool IsNewer(NvidiaRelease release, Version? installed) =>
             System.Version.TryParse(DriverNumber(installed), out var now) && System.Version.TryParse(release.Version, out var latest) && latest > now;
+
+        /// <summary>NVIDIA'nın HTML notlarını düz satırlara çevirir.</summary>
+        public static List<string> ParseNotes(string html)
+        {
+            const RegexOptions options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline;
+            html = Regex.Replace(html, @"<(script|style)\b.*?</\1>", "", options);
+            html = Regex.Replace(html, @"<(b|strong|h\d)\b[^>]*>(.*?)</\1>", "\n# $2\n", options);
+            html = Regex.Replace(html, @"<br\s*/?>|</?(p|li|ul|ol|div)\b[^>]*>", "\n", options);
+            return System.Net.WebUtility.HtmlDecode(Regex.Replace(html, "<[^>]+>", "")).Split('\n')
+                .Select(l => Regex.Replace(Regex.Replace(l, @"\s+", " ").Trim(), @"\s*\[\d{5,}\]$", "")) // Sondaki hata numarası
+                .Where(l => l.Trim('#', ' ', '.').Length > 0 && !l.StartsWith("Learn more", StringComparison.OrdinalIgnoreCase)).Take(80).ToList();
+        }
+
+        private static bool IsNvidia(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && uri.Host.EndsWith(".nvidia.com", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>Servisten gelen adres yalnızca NVIDIA'nın kendi sitesiyse açılır.</summary>
         private static string SafePage(string url) =>

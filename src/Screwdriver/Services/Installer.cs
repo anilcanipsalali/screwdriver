@@ -197,7 +197,11 @@ namespace Screwdriver.Services
                     Text = faults.Count > 0 ? FaultText(faults, supported) : L.F($"{version} sürümü kuruldu."),
                 });
             }
-            finally { foreach (var name in backups.Values.Where(n => !used.Contains(n))) Tools.TryDeleteFolder(BackupPath(name)); }
+            finally
+            {
+                foreach (var name in backups.Values.Where(n => !used.Contains(n))) Tools.TryDeleteFolder(BackupPath(name));
+                foreach (var name in backups.Values.Where(used.Contains)) Tools.CompressAsync(BackupPath(name), CancellationToken.None).GetAwaiter().GetResult();
+            }
         }
 
         /// <summary>Yedek klasöründeki paketleri kurar. Windows, aygıtta daha yenisi varsa onu değiştirmez.</summary>

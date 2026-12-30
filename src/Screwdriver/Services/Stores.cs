@@ -29,6 +29,8 @@ namespace Screwdriver.Services
         public string AutoBackupFolder { get; set; } = "";
         /// <summary>Yeniden başlatma isteyen son kurulumun zamanı.</summary>
         public string RebootSince { get; set; } = "";
+        /// <summary>Üstte bildirilmiş son çökme uyarısı.</summary>
+        public string CrashNoticed { get; set; } = "";
         /// <summary>System, tr veya en.</summary>
         public string Language { get; set; } = L.System;
         /// <summary>Uygulamanın kendi yeni sürümlerine bakılsın mı?</summary>

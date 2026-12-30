@@ -41,6 +41,9 @@ namespace Screwdriver.Services
         public const string TaskName = "ScrewdriverAutoBackup";
         private const int Keep = 2;
 
+        /// <summary>Ayar dosyası silinmişse görev kurulu kalır ama nereye yedekleneceği bilinmez.</summary>
+        public static bool HasFolder(Settings settings) => Tools.Root(settings.AutoBackupFolder).Length > 0;
+
         public static void Enable() => ScheduledTask.Register(TaskName, (exe, sid) => TaskXml(exe, sid, DateTime.Now));
 
         public static void Disable()

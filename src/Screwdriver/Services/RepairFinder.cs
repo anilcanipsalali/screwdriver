@@ -31,7 +31,7 @@ namespace Screwdriver.Services
         /// <summary>Bilinen yedekler ve yanlarındakiler; yeniden eskiye.</summary>
         /// <param name="known">Son elle ve otomatik alınan yedeklerin klasörleri.</param>
         public static IReadOnlyList<(string Folder, BackupManifest Manifest)> Backups(IEnumerable<string> known) => known
-            .Select(f => f.Length == 0 ? null : Path.GetDirectoryName(f)).Where(p => !string.IsNullOrEmpty(p)).Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(f => Tools.Root(f).Length == 0 ? null : Path.GetDirectoryName(f)).Where(p => !string.IsNullOrEmpty(p)).Distinct(StringComparer.OrdinalIgnoreCase)
             .SelectMany(p => AutoBackup.Find(p!)).OrderByDescending(b => b.Manifest.CreatedAt, StringComparer.Ordinal).ToList();
 
         /// <param name="installed">Windows'ta kayıtlı üretici paketlerinin özgün .inf adları. Paket hâlâ oradaysa genel sürücüyü Windows ya da kullanıcı seçmiştir; değiştirilmesi önerilmez.</param>

@@ -27,7 +27,7 @@ namespace Screwdriver.Services
             return new DirectoryInfo(root).GetDirectories().Select(d =>
             {
                 var entry = history.FirstOrDefault(e => e.Backup.Equals(d.Name, StringComparison.OrdinalIgnoreCase));
-                return new RollbackBackup { Name = d.Name, DeviceName = entry?.DeviceName ?? "", Version = entry?.OldVersion ?? "", CreatedAt = d.CreationTime, SizeBytes = Tools.FolderSize(d.FullName) };
+                return new RollbackBackup { Name = d.Name, DeviceName = entry?.DeviceName ?? "", Version = entry?.OldVersion ?? "", CreatedAt = d.CreationTime, SizeBytes = Tools.DiskSize(d.FullName) };
             }).OrderByDescending(b => b.SizeBytes).ToList();
         }
     }
