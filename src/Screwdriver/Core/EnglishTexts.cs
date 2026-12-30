@@ -414,10 +414,7 @@ namespace Screwdriver.Core
             ["NVIDIA'nın imzası doğrulanıyor…"] = "Verifying NVIDIA's signature…",
             ["İndirilen dosya NVIDIA tarafından imzalanmamış ya da bozuk; kurulmadı."] = "The downloaded file is not signed by NVIDIA or is damaged; it was not installed.",
             ["NVIDIA sürücüsü kuruluyor… Ekran birkaç kez kararabilir."] = "Installing the NVIDIA driver… The screen may go black a few times.",
-            ["NVIDIA kurulumu bitti ama ekran kartının sürücüsü değişmedi."] = "NVIDIA's installer finished, but the graphics card's driver did not change.",
             ["Windows diskinde {0} GB boş yer gerekiyor, {1} GB var."] = "{0} GB of free space is needed on the Windows drive, but only {1} GB is available.",
-            ["NVIDIA kurulumu 30 dakikada bitmedi. Bilgisayarı yeniden başlatıp yeniden tarayın."] = "NVIDIA's installer did not finish within 30 minutes. Restart the computer and scan again.",
-            ["NVIDIA kurulumu tamamlanamadı (kod 0x{0:X})."] = "NVIDIA's installer did not complete (code 0x{0:X}).",
             ["Yalnızca ekran sürücüsü kurulur"] = "Installs only the display driver",
             ["İptal ediliyor…"] = "Cancelling…",
             ["NVIDIA sürücüsünü kur"] = "Install the NVIDIA driver",
@@ -429,6 +426,9 @@ namespace Screwdriver.Core
             ["{0}\n\nNVIDIA {1} indirilip kurulacak ({2}). İndirme bitene kadar iptal edebilirsiniz.\n\n• Kurulurken ekran birkaç kez kararabilir; oyunları ve videoları kapatın.\n• Önceki sürücü yedeklenir, Geçmiş sekmesinden geri dönebilirsiniz.\n• Windows diskinde 10 GB boş yer gerekir; çoğu kurulumdan sonra boşalır.\n• Kurarak NVIDIA'nın sürücü lisansını kabul etmiş olursunuz.\n\nDevam edilsin mi?"] = "{0}\n\nNVIDIA {1} will be downloaded and installed ({2}). You can cancel until the download finishes.\n\n• The screen may go black a few times; close games and videos.\n• The previous driver is backed up, and you can go back to it from the History tab.\n• 10 GB of free space is needed on the Windows drive; most of it is freed afterwards.\n• By installing, you accept NVIDIA's driver license.\n\nContinue?",
             ["NVIDIA ekran kartı sürücüleri artık uygulamadan indirilip kurulabilir. Yalnızca ekran sürücüsü kurulur, öncekine Geçmiş sekmesinden dönülebilir."] = "NVIDIA graphics drivers can now be downloaded and installed from the app. Only the display driver is installed, and you can go back to the previous one from the History tab.",
             ["Yarıda kesilen indirmeler kaldığı yerden sürer."] = "Interrupted downloads continue where they stopped.",
+            ["Ekran sürücüsü paketten çıkarılıyor…"] = "Extracting the display driver from the package…",
+            ["Bu paket ekran kartınızı desteklemiyor."] = "This package does not support your graphics card.",
+            ["Paket açılamadı (tar hatası {0})."] = "The package could not be opened (tar error {0}).",
         };
     }
 }

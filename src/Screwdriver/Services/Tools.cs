@@ -10,7 +10,7 @@ using Screwdriver.Core;
 namespace Screwdriver.Services
 {
     /// <summary>Windows'un kendi komut satırı araçlarını tam yoluyla çalıştırır.</summary>
-    internal static class Tools
+    public static class Tools
     {
         private static readonly string System32 = Environment.GetFolderPath(Environment.SpecialFolder.System);
 
@@ -34,6 +34,25 @@ namespace Screwdriver.Services
                 return (process.ExitCode, output);
             }
         }, ct);
+
+        /// <summary>
+        /// Windows 10'daki ve ilk Windows 11'lerdeki tar, .7z paketlerinin sıkıştırmasını (LZMA) açamaz.
+        /// </summary>
+        public static bool CanExtractLzma => LzmaSupport.Value;
+        private static readonly Lazy<bool> LzmaSupport = new Lazy<bool>(() =>
+        {
+            try { return Run("tar.exe", "--version", out var version) == 0 && SupportsLzma(version); }
+            catch (Win32Exception) { return false; }
+        });
+
+        public static bool SupportsLzma(string tarVersion) => tarVersion.IndexOf("liblzma", StringComparison.OrdinalIgnoreCase) >= 0;
+
+        /// <summary>Paketin yalnızca bir klasörünü çıkarır.</summary>
+        public static async Task ExtractAsync(string package, string folder, string target, CancellationToken ct)
+        {
+            var (code, _) = await RunAsync("tar.exe", $"-xf \"{package}\" -C \"{target}\" \"{folder}/*\"", ct).ConfigureAwait(false);
+            if (code != 0 || !Directory.Exists(Path.Combine(target, folder))) throw new InvalidOperationException(L.F($"Paket açılamadı (tar hatası {code})."));
+        }
 
         public static string LastLine(string output) =>
             output.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0) ?? L.T("ayrıntı yok");

@@ -2,7 +2,7 @@
 
 ## 1.6.0
 
-- NVIDIA graphics drivers can be downloaded from NVIDIA and installed from the app. The file's NVIDIA signature is verified, only the display driver is installed, and the previous driver is backed up first.
+- NVIDIA graphics drivers can be downloaded from NVIDIA and installed from the app. The file's NVIDIA signature is verified, only the display driver is installed, and the previous driver is backed up first. Windows 10 and early Windows 11 versions cannot open the package, so they still get a link to the download page.
 - Interrupted downloads continue where they stopped.
 
 ## 1.5.0

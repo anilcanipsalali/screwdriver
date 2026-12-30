@@ -1,8 +1,8 @@
 using System;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Screwdriver.Core;
@@ -13,11 +13,11 @@ namespace Screwdriver.Services
     {
         /// <summary>İndirilen ve açılan paket, eski sürücünün yedeği (~3 GB) ve yeni sürücü için.</summary>
         private const long NvidiaSpace = 10L << 30;
-        private bool _nvidiaStillRunning;
-        private static readonly TimeSpan NvidiaTimeout = TimeSpan.FromMinutes(30);
+        private const string NvidiaFolder = "Display.Driver";
 
         /// <summary>
-        /// NVIDIA'nın paketini kendisi indirir, NVIDIA'nın imzasını doğrular ve yalnızca ekran sürücüsünü kurdurur.
+        /// NVIDIA'nın paketini kendisi indirir, NVIDIA'nın imzasını doğrular, içinden yalnızca ekran sürücüsünü çıkarıp pnputil ile kurar.
+        /// NVIDIA'nın kurulum programı çalıştırılmaz: "-s -n Display.Driver" ile bile HDMI/DisplayPort ses sürücüsünü kaldırıyor.
         /// </summary>
         /// <param name="version">Kullanıcının onayladığı sürüm; NVIDIA bu arada başkasını yayımladıysa kurulmaz.</param>
         /// <param name="ct">Yalnızca kurulum başlayana kadar dikkate alınır.</param>
@@ -53,22 +53,27 @@ namespace Screwdriver.Services
                 if (!Signature.IsSignedBy(package, "NVIDIA Corporation")) throw new InvalidOperationException(L.T("İndirilen dosya NVIDIA tarafından imzalanmamış ya da bozuk; kurulmadı."));
                 ct.ThrowIfCancellationRequested();
 
+                Progress(id, 62, L.T("Ekran sürücüsü paketten çıkarılıyor…"), canCancel: true);
+                await Tools.ExtractAsync(package, NvidiaFolder, work, ct).ConfigureAwait(false);
+                File.Delete(package);
+                var inf = FindInf(Path.Combine(work, NvidiaFolder), gpu) ?? throw new InvalidOperationException(L.T("Bu paket ekran kartınızı desteklemiyor."));
+
                 if (createRestorePoint)
                 {
-                    Progress(id, 62, L.T("Geri yükleme noktası oluşturuluyor…"));
+                    Progress(id, 70, L.T("Geri yükleme noktası oluşturuluyor…"));
                     Warn(TryCreateRestorePoint());
                 }
 
-                Progress(id, 65, L.T("Eski sürücü yedekleniyor…"));
+                Progress(id, 72, L.T("Eski sürücü yedekleniyor…"));
                 Apply(id, null, before, d => d.InfName.Equals(gpu.InfName, StringComparison.OrdinalIgnoreCase), () =>
                 {
                     Progress(id, 75, L.T("NVIDIA sürücüsü kuruluyor… Ekran birkaç kez kararabilir."));
-                    return RunNvidia(package, work);
-                }, L.T("NVIDIA kurulumu bitti ama ekran kartının sürücüsü değişmedi."));
+                    return AddDriver($"\"{inf}\"");
+                });
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { Result(id, "cancelled", ""); }
             catch (Exception ex) { Result(id, "failed", ex.Message); }
-            finally { if (!_nvidiaStillRunning) Tools.TryDeleteFolder(work); }
+            finally { Tools.TryDeleteFolder(work); }
         }
 
         public static void CheckSpace(long free)
@@ -76,23 +81,21 @@ namespace Screwdriver.Services
             if (free < NvidiaSpace) throw new InvalidOperationException(L.F($"Windows diskinde {NvidiaSpace >> 30} GB boş yer gerekiyor, {free >> 30} GB var."));
         }
 
-        private Applied RunNvidia(string package, string work)
+        /// <summary>
+        /// Pakette üreticilere özel onlarca .inf var. Kartı en özel kimliğiyle destekleyen seçilir; hepsi eklenseydi her biri
+        /// sürücü deposunda gigabaytlarca yer kaplardı.
+        /// </summary>
+        public static string? FindInf(string folder, InstalledDevice gpu)
         {
-            // Paket kendini TEMP'e açıyor; başka programların değiştirememesi için yalnızca yöneticilere açık klasöre yönlendirilir.
-            var start = new ProcessStartInfo(package, "-s -n Display.Driver") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = work };
-            start.EnvironmentVariables["TEMP"] = start.EnvironmentVariables["TMP"] = work;
-            using var process = Process.Start(start)!;
-            // Yarım kalmış kurulum daha kötü olduğu için süre dolsa da kapatılmaz.
-            if (!process.WaitForExit((int)NvidiaTimeout.TotalMilliseconds))
+            var files = Directory.GetFiles(folder, "*.inf").OrderBy(f => Path.GetFileName(f).Equals("nv_dispi.inf", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .ThenBy(f => f, StringComparer.OrdinalIgnoreCase).Select(f => (Path: f, Text: File.ReadAllText(f))).ToList();
+            foreach (var id in gpu.RankedIds)
             {
-                _nvidiaStillRunning = true;
-                return new Applied(false, false, null, L.T("NVIDIA kurulumu 30 dakikada bitmedi. Bilgisayarı yeniden başlatıp yeniden tarayın."));
+                var pattern = new Regex(Regex.Escape(id) + @"(?![&\w])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+                foreach (var file in files)
+                    if (pattern.IsMatch(file.Text)) return file.Path;
             }
-            return ReadNvidiaExit(process.ExitCode);
+            return null;
         }
-
-        /// <summary>NVIDIA'nın belgesine göre 0 başarı, 1 yeniden başlatma gerekiyor; diğerleri hatadır.</summary>
-        public static Applied ReadNvidiaExit(int code) =>
-            new Applied(code == 1, code == 0, null, code is 0 or 1 ? null : L.F($"NVIDIA kurulumu tamamlanamadı (kod 0x{code:X})."));
     }
 }

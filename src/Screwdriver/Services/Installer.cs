@@ -160,22 +160,11 @@ namespace Screwdriver.Services
             Apply(details.UpdateId, details.Version, Snapshot(), d => UpdateMatcher.SupportsDevice(d, details, ScanService.Architecture), () =>
             {
                 Progress(details.UpdateId, 0, L.F($"Kuruluyor: {details.Title}"), keepPercent: true);
-                var added = AddDriver($"\"{folder}\\*.inf\" /subdirs");
-                return new Applied(added.Reboot, added.Applied, added.Inf, null);
-            }, L.T("Windows mevcut sürücüyü daha uygun buldu; değişiklik yapılmadı."));
-
-        /// <summary>Kurulum adımının bildirdiği: yeniden başlatma, bir aygıta uygulandı mı, depodaki adı (biliniyorsa) ve hata.</summary>
-        public sealed class Applied
-        {
-            public Applied(bool reboot, bool isApplied, string? inf, string? error) => (Reboot, IsApplied, Inf, Error) = (reboot, isApplied, inf, error);
-            public bool Reboot { get; }
-            public bool IsApplied { get; }
-            public string? Inf { get; }
-            public string? Error { get; }
-        }
+                return AddDriver($"\"{folder}\\*.inf\" /subdirs");
+            });
 
         /// <summary>Eski sürücüleri yedekler, kurar, aygıtların çalıştığını denetler, geçmişe yazar ve sonucu bildirir.</summary>
-        private void Apply(string id, Version? expected, IReadOnlyDictionary<string, InstalledDevice> before, Func<InstalledDevice, bool> supports, Func<Applied> install, string unchanged)
+        private void Apply(string id, Version? expected, IReadOnlyDictionary<string, InstalledDevice> before, Func<InstalledDevice, bool> supports, Func<(bool Reboot, bool Applied, string? Inf)> install)
         {
             var supported = before.Values.Where(supports).ToList();
             var backups = BackupOldDrivers(supported);
@@ -184,7 +173,7 @@ namespace Screwdriver.Services
             {
                 var added = install();
                 Progress(id, 0, L.T("Aygıtın çalıştığı denetleniyor…"), keepPercent: true);
-                var targets = added.IsApplied ? supported.Select(d => d.InstanceId).ToList() : new List<string>();
+                var targets = added.Applied ? supported.Select(d => d.InstanceId).ToList() : new List<string>();
                 var (now, faults) = HealthCheck.Settle(before, targets, onlyNew: true, Snapshot, Wait);
 
                 // Sonuçta asıl aygıt gösterilsin diye onlar başa alınır.
@@ -193,8 +182,9 @@ namespace Screwdriver.Services
                 changed.AddRange(Vanished(faults, now, added.Inf, expected));
                 if (changed.Count == 0 && faults.Count == 0)
                 {
-                    if (added.Error != null) Result(id, "failed", added.Error);
-                    else Result(id, "unchanged", reboot ? L.T("Kuruldu, yeniden başlatınca etkinleşecek.") : unchanged, reboot);
+                    Result(id, "unchanged", reboot
+                        ? L.T("Kuruldu, yeniden başlatınca etkinleşecek.")
+                        : L.T("Windows mevcut sürücüyü daha uygun buldu; değişiklik yapılmadı."), reboot);
                     return;
                 }
 
@@ -202,9 +192,9 @@ namespace Screwdriver.Services
                 var version = (changed.FirstOrDefault()?.DriverVersion ?? expected)?.ToString() ?? "";
                 _send(new WorkerMessage
                 {
-                    Kind = "result", UpdateId = id, Outcome = faults.Count > 0 || added.Error != null ? "problem" : "installed", RebootRequired = reboot,
+                    Kind = "result", UpdateId = id, Outcome = faults.Count > 0 ? "problem" : "installed", RebootRequired = reboot,
                     Version = version, Inf = changed.FirstOrDefault()?.InfName ?? "",
-                    Text = faults.Count > 0 ? FaultText(faults) : added.Error ?? L.F($"{version} sürümü kuruldu."),
+                    Text = faults.Count > 0 ? FaultText(faults, supported) : L.F($"{version} sürümü kuruldu."),
                 });
             }
             finally { foreach (var name in backups.Values.Where(n => !used.Contains(n))) Tools.TryDeleteFolder(BackupPath(name)); }
@@ -289,8 +279,9 @@ namespace Screwdriver.Services
                 .Where(f => !now.ContainsKey(f.Device.InstanceId) && !f.Device.InfName.Equals(inf, StringComparison.OrdinalIgnoreCase))
                 .Select(f => new InstalledDevice { InstanceId = f.Device.InstanceId, Name = f.Device.Name, DriverVersion = version, InfName = inf });
 
-        private static string FaultText(IReadOnlyList<DeviceFault> faults) =>
-            string.Join("\n", faults.Select(f => faults.Count > 1 ? $"{f.Device.Name}: {f.Text}" : f.Text).Distinct());
+        /// <param name="expected">Kurulan sürücünün aygıtları; sorun başka bir aygıttaysa adı da yazılır.</param>
+        public static string FaultText(IReadOnlyList<DeviceFault> faults, IReadOnlyList<InstalledDevice>? expected = null) =>
+            string.Join("\n", faults.Select(f => faults.Count > 1 || expected?.All(d => d.InstanceId != f.Device.InstanceId) == true ? $"{f.Device.Name}: {f.Text}" : f.Text).Distinct());
 
         private static bool IsThirdParty(string infName) => Regex.IsMatch(infName, @"^oem\d+\.inf$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 

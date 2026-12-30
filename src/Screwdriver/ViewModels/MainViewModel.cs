@@ -361,7 +361,7 @@ namespace Screwdriver.ViewModels
         {
             var gpu = WeeklyCheck.FindNvidia(_results);
             Nvidia = gpu != null && _nvidiaRelease != null && NvidiaSource.IsNewer(_nvidiaRelease, gpu.DriverVersion)
-                && !_settings.IgnoredUpdateIds.Contains(NvidiaSource.KeyOf(_nvidiaRelease.Version)) ? new NvidiaRow(gpu, _nvidiaRelease) : null;
+                && !_settings.IgnoredUpdateIds.Contains(NvidiaSource.KeyOf(_nvidiaRelease.Version)) ? new NvidiaRow(gpu, _nvidiaRelease, Tools.CanExtractLzma) : null;
         }
 
         /// <summary>Aygıtların şu anki sürücülerini okur; ağ kullanmaz.</summary>

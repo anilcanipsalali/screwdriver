@@ -118,14 +118,15 @@ namespace Screwdriver.ViewModels
     /// <summary>NVIDIA'nın sitesinde yayımlanmış yeni ekran kartı sürücüsü.</summary>
     public sealed class NvidiaRow
     {
-        public NvidiaRow(InstalledDevice gpu, NvidiaRelease release)
+        /// <param name="canExtract">Bu Windows, NVIDIA'nın paketini açabiliyor mu?</param>
+        public NvidiaRow(InstalledDevice gpu, NvidiaRelease release, bool canExtract)
         {
             Name = gpu.Name;
             Url = DeviceClasses.Localized(release.Url);
             Key = NvidiaSource.KeyOf(release.Version);
             Version = release.Version;
             Size = release.Size;
-            CanInstall = release.DownloadUrl.Length > 0;
+            CanInstall = canExtract && release.DownloadUrl.Length > 0;
             Hint = CanInstall ? L.T("Yalnızca ekran sürücüsü kurulur") : L.T("NVIDIA'nın sitesinden kurulur");
             NewText = release.Version + (DateTime.TryParse(release.Released, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? $"  ·  {d:d MMM yyyy}" : "");
             OldText = NvidiaSource.DriverNumber(gpu.DriverVersion) ?? "";
@@ -141,7 +142,7 @@ namespace Screwdriver.ViewModels
         public string Key { get; }
         public string Version { get; }
         public string Size { get; }
-        /// <summary>İndirme adresi bilinmiyorsa yalnızca sayfaya bağlantı gösterilir.</summary>
+        /// <summary>İndirme adresi bilinmiyorsa ya da paket açılamıyorsa yalnızca sayfaya bağlantı gösterilir.</summary>
         public bool CanInstall { get; }
         public string Hint { get; }
         public string LicenseUrl => NvidiaSource.LicensePage;

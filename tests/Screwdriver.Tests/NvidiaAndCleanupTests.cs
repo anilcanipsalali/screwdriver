@@ -1,6 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Screwdriver.Core;
 using Screwdriver.Services;
 using Screwdriver.ViewModels;
@@ -63,20 +67,61 @@ namespace Screwdriver.Tests
         public void Install_is_offered_only_when_the_address_is_known()
         {
             var gpu = new InstalledDevice { Name = "NVIDIA GeForce RTX 3070", DriverVersion = new Version(32, 0, 16, 1724) };
-            Assert.False(new NvidiaRow(gpu, new NvidiaRelease { Version = "621.47" }).CanInstall);
-            var row = new NvidiaRow(gpu, new NvidiaRelease { Version = "621.47", DownloadUrl = "https://us.download.nvidia.com/a.exe" });
+            Assert.False(new NvidiaRow(gpu, new NvidiaRelease { Version = "621.47" }, canExtract: true).CanInstall);
+            var known = new NvidiaRelease { Version = "621.47", DownloadUrl = "https://us.download.nvidia.com/a.exe" };
+            Assert.False(new NvidiaRow(gpu, known, canExtract: false).CanInstall);
+            var row = new NvidiaRow(gpu, known, canExtract: true);
             Assert.Equal((true, "617.24", "nvidia-621.47"), (row.CanInstall, row.OldText, row.Key));
         }
 
-        [Theory]
-        [InlineData(0, false, true, false)]
-        [InlineData(1, true, false, false)]
-        [InlineData(2, false, false, true)]
-        [InlineData(-522190823, false, false, true)]
-        public void Nvidias_exit_code_is_understood(int code, bool reboot, bool applied, bool failed)
+        [Fact]
+        public void Only_the_inf_for_this_card_is_chosen()
         {
-            var result = Installer.ReadNvidiaExit(code);
-            Assert.Equal((reboot, applied, failed), (result.Reboot, result.IsApplied, result.Error != null));
+            var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "ScrewdriverTests-" + Guid.NewGuid().ToString("N"))).FullName;
+            try
+            {
+                void Inf(string name, string id) => File.WriteAllText(Path.Combine(folder, name), $"[NVIDIA_Devices]\n%DEV% = Section001, {id}\n");
+                string? Find(params string[] ids) => Path.GetFileName(Installer.FindInf(folder, new InstalledDevice { HardwareIds = ids }));
+                Inf("nvaci.inf", @"PCI\VEN_10DE&DEV_2484&SUBSYS_11112222");
+                Inf("nv_dispi.inf", @"PCI\VEN_10DE&DEV_2484");
+                Inf("nvbli.inf", @"PCI\VEN_10DE&DEV_2484");
+                Assert.Equal("nv_dispi.inf", Find(@"PCI\VEN_10DE&DEV_2484&SUBSYS_146B10DE", @"pci\ven_10de&dev_2484"));
+                Assert.Equal("nvaci.inf", Find(@"PCI\VEN_10DE&DEV_2484&SUBSYS_11112222", @"PCI\VEN_10DE&DEV_2484"));
+                Assert.Null(Find(@"PCI\VEN_10DE&DEV_248"));
+                Assert.Null(Find(@"PCI\VEN_10DE&DEV_2484&SUBSYS_1111"));
+            }
+            finally { Directory.Delete(folder, recursive: true); }
+        }
+
+        [Fact]
+        public async Task Only_the_driver_folder_is_extracted()
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "ScrewdriverTests-" + Guid.NewGuid().ToString("N"))).FullName;
+            try
+            {
+                var package = Path.Combine(folder, "paket.zip"); // tar biçimi içerikten tanır; .7z üretecek araç yok.
+                using (var zip = new ZipArchive(File.Create(package), ZipArchiveMode.Create))
+                    foreach (var name in new[] { "setup.exe", "NvApp/a.dll", "Display.Driver/nv_dispi.inf", "Display.Driver/alt/b.dll" }) zip.CreateEntry(name).Open().Dispose();
+                await Tools.ExtractAsync(package, "Display.Driver", folder, CancellationToken.None);
+                Assert.Equal(new[] { @"Display.Driver\alt\b.dll", @"Display.Driver\nv_dispi.inf" }, Directory.GetFiles(folder, "*", SearchOption.AllDirectories)
+                    .Where(f => f != package).Select(f => f.Substring(folder.Length + 1)).OrderBy(f => f, StringComparer.Ordinal));
+                await Assert.ThrowsAsync<InvalidOperationException>(() => Tools.ExtractAsync(package, "Yok", folder, CancellationToken.None));
+            }
+            finally { Directory.Delete(folder, recursive: true); }
+        }
+
+        [Theory]
+        [InlineData("bsdtar 3.8.9 - libarchive 3.8.9 zlib/1.2.13.1-motley liblzma/5.8.3 bz2lib/1.0.8 libzstd/1.5.7", true)]
+        [InlineData("bsdtar 3.3.2 - libarchive 3.3.2 zlib/1.2.5.f-ipp", false)]
+        public void Old_tar_versions_cannot_open_the_package(string version, bool supported) => Assert.Equal(supported, Tools.SupportsLzma(version));
+
+        [Fact]
+        public void Problem_in_another_device_is_reported_with_its_name()
+        {
+            var gpu = new InstalledDevice { InstanceId = "GPU", Name = "RTX 3070" };
+            var audio = new InstalledDevice { InstanceId = "SES", Name = "NVIDIA High Definition Audio" };
+            Assert.Equal("Sorun.", Installer.FaultText(new[] { new DeviceFault(gpu, "Sorun.") }, new[] { gpu }));
+            Assert.Equal("NVIDIA High Definition Audio: Sorun.", Installer.FaultText(new[] { new DeviceFault(audio, "Sorun.") }, new[] { gpu }));
         }
 
         [Fact]

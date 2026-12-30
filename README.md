@@ -20,13 +20,13 @@ The file is not digitally signed yet, so Windows may show a SmartScreen warning 
 - **Backs up and restores** manufacturer drivers, for example before formatting. You can verify a backup and choose which drivers to restore; no internet is needed.
 - **Cleans up** old driver packages that were replaced by newer ones and are not in use.
 - **Logs driver changes** made by other programs, with the time and, when Windows recorded it, the program.
-- **Installs new NVIDIA graphics drivers** when you ask. The package comes directly from NVIDIA, its signature is verified, and only the display driver is installed.
+- **Installs new NVIDIA graphics drivers** when you ask. The package comes directly from NVIDIA, its signature is verified, and only the display driver is installed. On Windows 10 and early Windows 11 versions, which cannot open the package, it links to the download page instead.
 - **Shows the BIOS version** with a link to the manufacturer. It never updates the BIOS.
 - **Optional weekly check** that runs without a window and notifies you only when there is something new.
 
 ## What it changes on your computer
 
-Scanning changes nothing and needs no administrator rights. Installing, rolling back, restoring and cleaning up are done only when you ask, and Windows shows an administrator prompt each time. Drivers are installed with Windows' own `pnputil`, NVIDIA graphics drivers with NVIDIA's own installer; signature checks are never turned off, and a restore point is created first unless you turn that off.
+Scanning changes nothing and needs no administrator rights. Installing, rolling back, restoring and cleaning up are done only when you ask, and Windows shows an administrator prompt each time. Drivers are installed with Windows' own `pnputil`; signature checks are never turned off, and a restore point is created first unless you turn that off.
 
 Two settings add something to Windows, and both are off by default: the weekly check adds a scheduled task named `ScrewdriverWeeklyCheck`, and *Show in Start menu* adds a shortcut.
 
