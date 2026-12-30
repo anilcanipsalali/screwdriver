@@ -515,7 +515,7 @@ namespace Screwdriver.ViewModels
         private async Task ConfirmAndInstallNvidiaAsync(NvidiaRow row)
         {
             var answer = MessageBox.Show(Application.Current.MainWindow,
-                L.F($"{row.Name}\n\nNVIDIA {row.Version} indirilip kurulacak ({row.Size}). İndirme bitene kadar iptal edebilirsiniz.\n\n• Kurulurken ekran birkaç kez kararabilir; oyunları ve videoları kapatın.\n• Önceki sürücü yedeklenir, Geçmiş sekmesinden geri dönebilirsiniz.\n• Windows diskinde 10 GB boş yer gerekir; çoğu kurulumdan sonra boşalır.\n• Kurarak NVIDIA'nın sürücü lisansını kabul etmiş olursunuz.\n\nDevam edilsin mi?"),
+                L.F($"{row.Name}\n\nNVIDIA {row.Version} indirilip kurulacak ({row.Size}). İndirme bitene kadar iptal edebilirsiniz.\n\n• Kurulurken ekran birkaç kez kararabilir; oyunları ve videoları kapatın.\n• Önceki sürücü yedeklenir, Geçmiş sekmesinden geri dönebilirsiniz.\n• Windows diskinde 10 GB boş yer gerekir. Yeni sürücü ve öncekinin yedeği bunun yaklaşık 6 GB'ını kullanmaya devam eder.\n• Kurarak NVIDIA'nın sürücü lisansını kabul etmiş olursunuz.\n\nDevam edilsin mi?"),
                 L.T("NVIDIA sürücüsünü kur"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
             if (answer != MessageBoxResult.Yes) return;
             using var download = _download = new CancellationTokenSource();
