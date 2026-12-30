@@ -54,6 +54,7 @@ namespace Screwdriver.ViewModels
             RestoreCommand = new Command(_ => _ = PickAndRestoreAsync(), () => !IsBusy);
             InstallNvidiaCommand = new Command(_ => _ = ConfirmAndInstallNvidiaAsync(Nvidia!), () => !IsBusy && Nvidia is { CanInstall: true });
             IgnoreNvidiaCommand = new Command(_ => { AddIgnored(Nvidia!.Key); ShowNvidia(); }, () => !IsBusy);
+            UpdateComponentsCommand = new Command(_ => _ = ConfirmAndUpdateComponentsAsync(), () => !IsBusy && HasComponentUpdates);
             CleanupCommand = new Command(_ => _ = ConfirmAndCleanAsync(), () => !IsBusy && CleanupRows.Any(c => c.IsSelected));
             ToggleCleanupListCommand = new Command(_ => { _isCleanupListOpen = !_isCleanupListOpen; Raise(nameof(IsCleanupListOpen)); Raise(nameof(CleanupListText)); });
             OpenDeviceManagerCommand = new Command(_ => Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "devmgmt.msc")) { UseShellExecute = true })?.Dispose());
@@ -111,6 +112,7 @@ namespace Screwdriver.ViewModels
         public Command ClearSearchCommand { get; }
         public Command InstallNvidiaCommand { get; }
         public Command IgnoreNvidiaCommand { get; }
+        public Command UpdateComponentsCommand { get; }
         public Command CleanupCommand { get; }
         public Command ToggleCleanupListCommand { get; }
         public Command OpenDeviceManagerCommand { get; }
@@ -245,6 +247,7 @@ namespace Screwdriver.ViewModels
                 LoadHistory();
                 WarnAboutHistory();
                 _ = CheckNvidiaAsync();
+                _ = LoadComponentsAsync();
             }
             catch (OperationCanceledException) { Status = L.T("Tarama iptal edildi"); return; }
             catch (Exception ex) { Status = L.T("Tarama tamamlanamadı"); Notice = ex.Message; return; }
@@ -342,6 +345,62 @@ namespace Screwdriver.ViewModels
                 .OrderBy(r => r.Status switch { DeviceStatus.UpdateAvailable => 0, DeviceStatus.Failed => 1, DeviceStatus.NotChecked => 3, _ => 2 }).ThenBy(r => r.Device.Name))
                 Devices.Add(new DeviceRow(r));
             Raise(nameof(HasNoMatches));
+        }
+
+        public ObservableCollection<ComponentRow> Components { get; } = new ObservableCollection<ComponentRow>();
+        private int ComponentUpdates => Components.Count(c => c.CanUpdate);
+        public bool HasComponents => Components.Count > 0;
+        public bool HasComponentUpdates => ComponentUpdates > 0;
+        public string ComponentsTab => HasComponentUpdates ? L.F($"Bileşenler ({ComponentUpdates})") : L.T("Bileşenler");
+        public string UpdateComponentsText => L.F($"{ComponentUpdates} bileşeni güncelle");
+
+        /// <summary>Kurulu sürümler hemen gösterilir, son sürümler gelince satırlar tamamlanır.</summary>
+        private async Task LoadComponentsAsync()
+        {
+            var results = _results;
+            var isChecked = _settings.CheckComponents;
+            var installed = await Task.Run(ComponentSource.Detect);
+            ComponentVersions? latest = null;
+            try { if (isChecked) latest = await Task.Run(() => ComponentSource.GetLatestAsync(CancellationToken.None)); }
+            catch (Exception) { /* Satırlarda "Denetlenemedi" yazar; sürücü taramasını etkilemez. */ }
+            ComponentRules.Apply(installed, latest, DateTime.Today);
+            if (results == _results) ShowComponents(installed, isChecked);
+        }
+
+        private void ShowComponents(IReadOnlyList<InstalledComponent> installed, bool isChecked)
+        {
+            Components.Clear();
+            // Önce yapılacak bir şey olanlar, en sonda desteği bitenler.
+            foreach (var c in installed.OrderBy(c => c.State switch { ComponentState.UpdateAvailable => 0, ComponentState.Unsupported => 2, _ => 1 })) Components.Add(new ComponentRow(c, isChecked));
+            foreach (var name in new[] { nameof(HasComponents), nameof(HasComponentUpdates), nameof(ComponentsTab), nameof(UpdateComponentsText) }) Raise(name);
+            System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+        }
+
+        private async Task ConfirmAndUpdateComponentsAsync()
+        {
+            var rows = Components.Where(c => c.CanUpdate).ToList();
+            var list = string.Join("\n", rows.Select(r => $"• {r.Name}   {r.Component.Version}  →  {r.Component.Latest}"));
+            var answer = MessageBox.Show(Application.Current.MainWindow,
+                L.F($"Şu bileşenler Microsoft'tan indirilip güncellenecek:\n\n{list}\n\nÖnce açık oyunları ve programları kapatmanız iyi olur. Eski sürüme uygulamadan geri dönülemez. Kurarak Microsoft'un lisans koşullarını kabul etmiş olursunuz.\n\nDevam edilsin mi?"),
+                L.T("Bileşenleri güncelle"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+            if (answer == MessageBoxResult.Yes)
+                await UpdateComponentsAsync(rows, onMessage => ElevatedWorker.UpdateComponentsAsync(rows.Select(r => r.Component.Id), _settings.CreateRestorePoint, onMessage));
+        }
+
+        private async Task UpdateComponentsAsync(IReadOnlyList<ComponentRow> rows, Func<Action<WorkerMessage>, Task<bool>> worker)
+        {
+            var results = new Dictionary<string, WorkerMessage>();
+            var (accepted, notes) = await RunWorkerAsync(worker, m => { if (m.Kind == "result" && m.UpdateId.Length > 0) results[m.UpdateId] = m; });
+            if (!accepted) return;
+            var items = rows.Select(r => !results.TryGetValue(r.Component.Id, out var m) ? new ResultItem(r.Name, L.T("İşlem tamamlanmadan durdu."), ResultKind.Failed) : m.Outcome switch
+            {
+                "installed" => new ResultItem(r.Name, $"{r.Component.Version}  →  {m.Version}", m.RebootRequired ? ResultKind.PendingReboot : ResultKind.Installed),
+                "unchanged" => new ResultItem(r.Name, m.Text, ResultKind.Unchanged),
+                _ => new ResultItem(r.Name, m.Text, ResultKind.Failed),
+            }).ToList();
+            Report = ResultReport.ForComponents(items, notes, results.Values.Any(m => m.RebootRequired));
+            Status = Report.Title;
+            await LoadComponentsAsync();
         }
 
         private async Task CheckNvidiaAsync()

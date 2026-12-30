@@ -22,6 +22,7 @@ namespace Screwdriver.Services
         public int CheckDay { get; set; } = 1;
         public int CheckHour { get; set; } = 12;
         public bool CheckNvidia { get; set; } = true;
+        public bool CheckComponents { get; set; } = true;
         /// <summary>System, tr veya en.</summary>
         public string Language { get; set; } = L.System;
         /// <summary>Uygulamanın kendi yeni sürümlerine bakılsın mı?</summary>

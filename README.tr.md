@@ -32,6 +32,10 @@ Geçmiş sekmesi, bu uygulamayla yapılanların yanında başka programların de
 
 Tüm aygıtlar sekmesinde bir aygıta tıklayınca sürücüsünün sürümü, imzalayanı, kurulduğu an, donanım kimliği ve o aygıtın geçmişi açılır. Arama kutusu (Ctrl+F) Windows'la gelen sürücülerde de arar. Üstteki kart anakart modelini ve BIOS sürümünü gösterir, üreticinin sayfasına bağlantı verir; BIOS güncellemesi yapılmaz.
 
+## Bileşenler
+
+Bileşenler sekmesi kurulu .NET, Visual C++ (2015 ve sonrası) ve Java sürümlerini listeler. .NET kendi ana sürümü içinde, Visual C++ son sürüme güncellenir; ikisi de Microsoft'un kendi kurulum dosyasıyla, imzası doğrulanarak kurulur. Kurulu olmayan bir şey önerilmez, hiçbir sürüm kaldırılmaz. Desteği bitenler yalnızca belirtilir; Java için üreticinin sayfasına bağlantı verilir. Eski Visual C++ sürümleri (2013 ve öncesi) artık güncelleme almadığı için, .NET Framework'ü de Windows Update güncellediği için listelenmez.
+
 ## Sorun raporu
 
 Ayarlar'daki rapor, hata bildirirken paylaşılabilecek bir özettir. Kullanıcı ve bilgisayar adı, seri numarası içerebilen kimlikler ve telefon, kulaklık gibi kişisel adlar girmez. Kopyalanıp paylaşılmadıkça hiçbir yere gönderilmez.

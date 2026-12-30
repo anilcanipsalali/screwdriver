@@ -11,7 +11,7 @@ namespace Screwdriver.Tests
         /// <summary>Uygulamanın oluşturduğu dosyalar; yeni bir ad eklenirse İngilizce olduğundan emin olunup buraya yazılır.</summary>
         private static readonly string[] Known =
         {
-            "backup.json", "changes.json", "drivers.json", "history.json", "last-check.json", "nvidia.json", "search-cache.json", "settings.json", "icon.png", "Screwdriver.lnk",
+            "backup.json", "changes.json", "components.json", "drivers.json", "history.json", "last-check.json", "nvidia.json", "search-cache.json", "settings.json", "icon.png", "Screwdriver.lnk",
             "yedek.json", // yalnızca eski yedekleri okumak için
         };
 

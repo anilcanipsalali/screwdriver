@@ -77,6 +77,7 @@
             <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,14,0,14">
                 <RadioButton x:Name="UpdatesTab" Style="{StaticResource Tab}" IsChecked="True" Content="{Binding UpdatesTab}" />
                 <RadioButton x:Name="DevicesTab" Style="{StaticResource Tab}" Content="{Binding DevicesTab}" />
+                <RadioButton x:Name="ComponentsTab" Style="{StaticResource Tab}" Content="{Binding ComponentsTab}" />
                 <RadioButton x:Name="HistoryTab" Style="{StaticResource Tab}" Content="{Binding HistoryTab}" Checked="HistorySeen" />
                 <RadioButton x:Name="BackupTab" Style="{StaticResource Tab}" Content="{l:Localize 'Yedek ve temizlik'}" />
                 <RadioButton x:Name="SettingsTab" Style="{StaticResource Tab}" Content="{l:Localize 'Ayarlar'}" />
@@ -295,6 +296,71 @@
                 </StackPanel>
             </ScrollViewer>
 
+            <!-- Bileşenler -->
+            <ScrollViewer Grid.Row="4" VerticalScrollBarVisibility="Auto" Focusable="False"
+                          Visibility="{Binding IsChecked, ElementName=ComponentsTab, Converter={StaticResource Visible}}">
+                <StackPanel>
+                    <TextBlock Text="{l:Localize 'Programların ortak kullandığı .NET, Visual C++ ve Java sürümleri. Yalnızca kurulu olanlar listelenir; hiçbiri kaldırılmaz.'}"
+                               Style="{StaticResource Sub}" TextWrapping="Wrap" Margin="0,0,8,12" />
+                    <TextBlock Text="{l:Localize 'Kurulu bileşenler tarama yapınca burada görünür.'}" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center" Margin="0,60,0,0">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasComponents}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <ItemsControl ItemsSource="{Binding Components}" IsTabStop="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:ComponentRow}">
+                                <Border Style="{StaticResource Card}">
+                                    <DockPanel>
+                                        <TextBlock Text="&#xE74C;" Style="{StaticResource RowIcon}" />
+                                        <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Width="190">
+                                            <TextBlock Text="{Binding Version}">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Version}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                            <TextBlock Text="{Binding Status}">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Sub}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Tone}" Value="accent"><Setter Property="Foreground" Value="{DynamicResource AccentText}" /></DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </StackPanel>
+                                        <Button DockPanel.Dock="Right" Content="{l:Localize 'Sayfası'}" ToolTip="{Binding Url}" CommandParameter="{Binding Url}" VerticalAlignment="Center" Margin="0,0,16,0"
+                                                Command="{Binding DataContext.OpenUrlCommand, RelativeSource={RelativeSource AncestorType=Window}}">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource Link}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Url}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
+                                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                            <TextBlock Text="{Binding Name}" Style="{StaticResource Name}" />
+                                            <TextBlock Text="{Binding Source}" Style="{StaticResource Sub}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Style="{StaticResource Sub}" TextWrapping="Wrap" LineHeight="18" Margin="0,6,8,8" Visibility="{Binding HasComponents, Converter={StaticResource Visible}}"
+                               Text="{l:Localize 'Desteği bitenler çalışmaya devam eder ama güvenlik düzeltmesi almaz. Bir programınız onlara ihtiyaç duyabileceği için, emin olmadan kaldırmayın.'}" />
+                </StackPanel>
+            </ScrollViewer>
+
             <!-- Geçmiş -->
             <Grid Grid.Row="4" Visibility="{Binding IsChecked, ElementName=HistoryTab, Converter={StaticResource Visible}}">
                 <TextBlock Text="{l:Localize 'Screwdriver ile kurduğunuz ve başka programların değiştirdiği sürücüler burada listelenir.'}" Foreground="{DynamicResource Muted}"
@@ -488,6 +554,14 @@
                             </DockPanel>
                             <Border Style="{StaticResource Rule}" />
                             <DockPanel>
+                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding CheckComponents}" AutomationProperties.Name="{l:Localize 'Bileşenleri denetle'}" />
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                                    <TextBlock Text="{l:Localize 'Bileşenleri denetle'}" Style="{StaticResource Name}" />
+                                    <TextBlock Text="{l:Localize '.NET ve Visual C++ için son sürümleri taramada Microsoft\'a sorar. Güncelleme yalnızca siz isteyince başlar.'}" Style="{StaticResource Sub}" TextWrapping="Wrap" LineHeight="18" />
+                                </StackPanel>
+                            </DockPanel>
+                            <Border Style="{StaticResource Rule}" />
+                            <DockPanel>
                                 <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding IsWeeklyCheckOn}" AutomationProperties.Name="{l:Localize 'Haftalık denetim'}" />
                                 <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
                                     <TextBlock Text="{l:Localize 'Haftalık denetim'}" Style="{StaticResource Name}" />
@@ -553,6 +627,14 @@
                     <TextBlock Text="{Binding About}" Style="{StaticResource Sub}" Margin="4,10,0,8" />
                 </StackPanel>
             </ScrollViewer>
+
+            <!-- Bileşen güncelleme çubuğu -->
+            <DockPanel Grid.Row="5" Margin="0,12,8,0" Visibility="{Binding IsChecked, ElementName=ComponentsTab, Converter={StaticResource Visible}}">
+                <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="{Binding UpdateComponentsText}" Padding="22,10" Command="{Binding UpdateComponentsCommand}"
+                        Visibility="{Binding HasComponentUpdates, Converter={StaticResource Visible}}" />
+                <CheckBox Content="{l:Localize 'Önce geri yükleme noktası oluştur'}" IsChecked="{Binding Preferences.CreateRestorePoint}" VerticalAlignment="Center"
+                          Visibility="{Binding HasComponentUpdates, Converter={StaticResource Visible}}" />
+            </DockPanel>
 
             <!-- Kurulum çubuğu -->
             <StackPanel Grid.Row="5" Margin="0,12,8,0" Visibility="{Binding IsChecked, ElementName=UpdatesTab, Converter={StaticResource Visible}}">

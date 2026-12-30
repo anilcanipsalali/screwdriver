@@ -117,6 +117,12 @@ namespace Screwdriver.ViewModels
             set { _settings.CheckNvidia = value; _settings.Save(); Raise(nameof(CheckNvidia)); }
         }
 
+        public bool CheckComponents
+        {
+            get => _settings.CheckComponents;
+            set { _settings.CheckComponents = value; _settings.Save(); Raise(nameof(CheckComponents)); }
+        }
+
         public bool CreateRestorePoint
         {
             get => _settings.CreateRestorePoint;

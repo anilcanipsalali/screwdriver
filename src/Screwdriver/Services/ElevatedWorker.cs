@@ -18,10 +18,10 @@ namespace Screwdriver.Services
     /// <summary>Arayüz ile yönetici olarak açılan ikinci süreç arasındaki köprü.</summary>
     public static class ElevatedWorker
     {
-        public const string InstallVerb = "--install", RollbackVerb = "--rollback", RestoreVerb = "--restore", CleanVerb = "--clean", NvidiaVerb = "--nvidia";
+        public const string InstallVerb = "--install", RollbackVerb = "--rollback", RestoreVerb = "--restore", CleanVerb = "--clean", NvidiaVerb = "--nvidia", ComponentsVerb = "--components";
         private const string CancelSuffix = "-cancel";
 
-        public static bool IsVerb(string? verb) => verb is InstallVerb or RollbackVerb or RestoreVerb or CleanVerb or NvidiaVerb;
+        public static bool IsVerb(string? verb) => verb is InstallVerb or RollbackVerb or RestoreVerb or CleanVerb or NvidiaVerb or ComponentsVerb;
 
         /// <returns>Kullanıcı yönetici iznini reddettiyse false.</returns>
         public static Task<bool> InstallAsync(IEnumerable<string> updateIds, bool restorePoint, Action<WorkerMessage> onMessage) =>
@@ -38,6 +38,10 @@ namespace Screwdriver.Services
         /// <returns>Kullanıcı yönetici iznini reddettiyse false.</returns>
         public static Task<bool> CleanAsync(IEnumerable<string> infNames, Action<WorkerMessage> onMessage) =>
             LaunchAsync(CleanVerb, string.Join(",", infNames), onMessage);
+
+        /// <returns>Kullanıcı yönetici iznini reddettiyse false.</returns>
+        public static Task<bool> UpdateComponentsAsync(IEnumerable<string> ids, bool restorePoint, Action<WorkerMessage> onMessage) =>
+            LaunchAsync(ComponentsVerb, $"{string.Join(",", ids)} {(restorePoint ? "1" : "0")}", onMessage);
 
         /// <param name="cancel">Kurulum başlamadan önce iletilirse indirme durur ve sonuç "cancelled" olur.</param>
         /// <returns>Kullanıcı yönetici iznini reddettiyse false.</returns>
@@ -118,6 +122,7 @@ namespace Screwdriver.Services
                     try { installer.InstallNvidiaAsync(args[2], restorePoint, cancel.Token).GetAwaiter().GetResult(); }
                     finally { waiting.Unregister(null); }
                 }
+                else if (args[0] == ComponentsVerb) installer.InstallComponentsAsync(args[2].Split(','), restorePoint).GetAwaiter().GetResult();
                 else if (args[0] == CleanVerb) installer.Clean(args[2].Split(','));
                 else if (args[0] == RestoreVerb) installer.Restore(Encoding.UTF8.GetString(Convert.FromBase64String(args[2])), args[4].Split(',').Select(int.Parse).ToList(), restorePoint);
                 else

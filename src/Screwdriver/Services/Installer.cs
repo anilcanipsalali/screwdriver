@@ -381,9 +381,9 @@ namespace Screwdriver.Services
         }
 
         /// <returns>Sorun varsa kullanıcıya gösterilecek açıklama, yoksa null.</returns>
-        private static string? TryCreateRestorePoint()
+        private static string? TryCreateRestorePoint(string? advice = null)
         {
-            var advice = L.T(" Kuruluma devam edildi; eski sürücüye Geçmiş sekmesinden dönebilirsiniz.");
+            advice ??= L.T(" Kuruluma devam edildi; eski sürücüye Geçmiş sekmesinden dönebilirsiniz.");
             try
             {
                 var before = LastRestorePoint();
